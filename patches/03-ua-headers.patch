@@ -1,0 +1,261 @@
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 2437a8746..c8dd88231 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -425,6 +425,9 @@
+ #include "net/base/url_util.h"
+ #include "net/cookies/cookie_setting_override.h"
+ #include "net/cookies/site_for_cookies.h"
++// BB-BEGIN accept-language
++#include "net/http/http_util.h"
++// BB-END accept-language
+ #include "net/ssl/client_cert_store.h"
+ #include "net/ssl/ssl_cert_request_info.h"
+ #include "net/ssl/ssl_private_key.h"
+@@ -449,6 +452,9 @@
+ #include "services/network/public/mojom/web_transport.mojom.h"
+ #include "services/network/public/mojom/websocket.mojom.h"
+ #include "storage/browser/file_system/in_memory_file_system_backend.h"
++// BB-BEGIN accept-language
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END accept-language
+ #include "third_party/blink/public/common/chrome_debug_urls.h"
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/loader/url_loader_throttle.h"
+@@ -3388,6 +3394,13 @@ base::i18n::LanguageTag ChromeContentBrowserClient::GetApplicationLocale() {
+ 
+ std::string ChromeContentBrowserClient::GetAcceptLangs(
+     content::BrowserContext* context) {
++  // BB-BEGIN accept-language
++  if (const blink::bb::Profile* bb_profile = blink::bb::GetProfile();
++      bb_profile && bb_profile->navigator &&
++      !bb_profile->navigator->languages.empty()) {
++    return base::JoinString(bb_profile->navigator->languages, ",");
++  }
++  // BB-END accept-language
+   Profile* profile = Profile::FromBrowserContext(context);
+   return profile->GetPrefs()->GetString(language::prefs::kAcceptLanguages);
+ }
+@@ -7311,6 +7324,19 @@ void ChromeContentBrowserClient::ConfigureNetworkContextParams(
+     network_context_params->accept_language =
+         std::string(GetApplicationLocale().tag_string());
+   }
++
++  // BB-BEGIN accept-language
++  // The Accept-Language request header comes from the same list as
++  // navigator.languages (which Blink reads from the profile directly).
++  if (const blink::bb::Profile* bb_profile = blink::bb::GetProfile();
++      bb_profile && bb_profile->navigator &&
++      !bb_profile->navigator->languages.empty()) {
++    network_context_params->accept_language =
++        net::HttpUtil::GenerateAcceptLanguageHeader(
++            net::HttpUtil::ExpandLanguageList(
++                base::JoinString(bb_profile->navigator->languages, ",")));
++  }
++  // BB-END accept-language
+ }
+ 
+ std::vector<base::FilePath>
+diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
+index 31b1f2b2b..c1401167b 100644
+--- a/chrome/browser/net/profile_network_context_service.cc
++++ b/chrome/browser/net/profile_network_context_service.cc
+@@ -99,6 +99,9 @@
+ #include "services/network/public/mojom/cert_verifier_service.mojom.h"
+ #include "services/network/public/mojom/network_context.mojom.h"
+ #include "services/network/public/mojom/network_service.mojom.h"
++// BB-BEGIN accept-language
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END accept-language
+ #include "third_party/blink/public/common/features.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+@@ -710,6 +713,16 @@ void ProfileNetworkContextService::OnThirdPartyCookieBlockingChanged(
+ }
+ 
+ std::string ProfileNetworkContextService::ComputeAcceptLanguage() const {
++  // BB-BEGIN accept-language
++  // Same list as navigator.languages. This is also what UpdateAcceptLanguage()
++  // re-sends when the intl.accept_languages pref changes at run time.
++  if (const blink::bb::Profile* bb_profile = blink::bb::GetProfile();
++      bb_profile && bb_profile->navigator &&
++      !bb_profile->navigator->languages.empty()) {
++    return ComputeAcceptLanguageFromPref(
++        base::JoinString(bb_profile->navigator->languages, ","));
++  }
++  // BB-END accept-language
+   return ComputeAcceptLanguageFromPref(language::GetLanguagesWithMaxCount(
+       profile_->IsOffTheRecord()
+           ? language::GetIncognitoLanguageList(pref_accept_language_.GetValue())
+diff --git a/chrome/browser/preloading/prefetch/prefetch_service/BUILD.gn b/chrome/browser/preloading/prefetch/prefetch_service/BUILD.gn
+index 4318db6db..376df202b 100644
+--- a/chrome/browser/preloading/prefetch/prefetch_service/BUILD.gn
++++ b/chrome/browser/preloading/prefetch/prefetch_service/BUILD.gn
+@@ -33,6 +33,7 @@ source_set("impl") {
+     "//components/language/core/browser",
+     "//components/page_load_metrics/browser",
+     "//components/unified_consent",
++    "//third_party/blink/public/common:headers",
+   ]
+ 
+   if (is_android) {
+diff --git a/chrome/browser/preloading/prefetch/prefetch_service/chrome_prefetch_service_delegate.cc b/chrome/browser/preloading/prefetch/prefetch_service/chrome_prefetch_service_delegate.cc
+index e2e06ca2d..c9cdf5cc4 100644
+--- a/chrome/browser/preloading/prefetch/prefetch_service/chrome_prefetch_service_delegate.cc
++++ b/chrome/browser/preloading/prefetch/prefetch_service/chrome_prefetch_service_delegate.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "chrome/browser/preloading/prefetch/prefetch_service/chrome_prefetch_service_delegate.h"
+ 
++// BB-BEGIN accept-language
++#include "base/strings/string_util.h"
++// BB-END accept-language
+ #include "chrome/browser/battery/battery_saver.h"
+ #include "chrome/browser/data_saver/data_saver.h"
+ #if BUILDFLAG(IS_ANDROID)
+@@ -23,6 +26,9 @@
+ #include "content/public/browser/web_contents.h"
+ #include "google_apis/google_api_keys.h"
+ #include "net/http/http_util.h"
++// BB-BEGIN accept-language
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END accept-language
+ #include "url/gurl.h"
+ #include "url/origin.h"
+ 
+@@ -35,6 +41,17 @@ ChromePrefetchServiceDelegate::ChromePrefetchServiceDelegate(
+ ChromePrefetchServiceDelegate::~ChromePrefetchServiceDelegate() = default;
+ 
+ std::string ChromePrefetchServiceDelegate::GetAcceptLanguageHeader() {
++  // BB-BEGIN accept-language
++  // The isolated prefetch network context must send the same Accept-Language
++  // as the profile's regular network contexts.
++  if (const blink::bb::Profile* bb_profile = blink::bb::GetProfile();
++      bb_profile && bb_profile->navigator &&
++      !bb_profile->navigator->languages.empty()) {
++    return net::HttpUtil::GenerateAcceptLanguageHeader(
++        net::HttpUtil::ExpandLanguageList(
++            base::JoinString(bb_profile->navigator->languages, ",")));
++  }
++  // BB-END accept-language
+   return net::HttpUtil::GenerateAcceptLanguageHeader(
+       profile_->GetPrefs()->GetString(language::prefs::kAcceptLanguages));
+ }
+diff --git a/components/embedder_support/user_agent_utils.cc b/components/embedder_support/user_agent_utils.cc
+index 833293873..a528856c0 100644
+--- a/components/embedder_support/user_agent_utils.cc
++++ b/components/embedder_support/user_agent_utils.cc
+@@ -28,6 +28,9 @@
+ #include "components/embedder_support/switches.h"
+ #include "components/version_info/version_info.h"
+ #include "net/http/http_util.h"
++// BB-BEGIN ua
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END ua
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
+ 
+@@ -483,6 +486,15 @@ std::optional<std::string> GetUserAgentFromCommandLine() {
+ }
+ 
+ std::string GetUserAgent() {
++  // BB-BEGIN ua
++  // One source for the HTTP User-Agent, navigator.userAgent, the worker UA and
++  // navigator.appVersion: the browser hands this string to every renderer
++  // (RenderProcessHostImpl::Init), shared/service worker and network context.
++  if (const blink::bb::Profile* bb_profile = blink::bb::GetProfile();
++      bb_profile && bb_profile->ua && bb_profile->ua->string) {
++    return *bb_profile->ua->string;
++  }
++  // BB-END ua
+   std::optional<std::string> custom_ua = GetUserAgentFromCommandLine();
+   if (custom_ua.has_value()) {
+     return custom_ua.value();
+@@ -632,8 +644,12 @@ std::string GetPlatformForUAMetadata() {
+ #endif
+ }
+ 
+-blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch) {
++// BB-BEGIN ua
++// Chromium's own computation, renamed; GetUserAgentMetadata() below wraps it.
++static blink::UserAgentMetadata GetChromiumUserAgentMetadata(
++    bool only_low_entropy_ch) {
+   blink::UserAgentMetadata metadata;
++// BB-END ua
+ 
+   // Low entropy client hints.
+   metadata.brand_version_list =
+@@ -671,6 +687,73 @@ blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch) {
+   return metadata;
+ }
+ 
++// BB-BEGIN ua
++blink::UserAgentMetadata GetUserAgentMetadata(bool only_low_entropy_ch) {
++  blink::UserAgentMetadata metadata =
++      GetChromiumUserAgentMetadata(only_low_entropy_ch);
++
++  // One source for Sec-CH-UA*, navigator.userAgentData (including
++  // getHighEntropyValues) and the worker equivalents: the browser serializes
++  // this value into the request headers and passes it to every renderer and
++  // worker. Fields the profile does not define keep Chromium's value.
++  const blink::bb::Profile* bb_profile = blink::bb::GetProfile();
++  if (!bb_profile || !bb_profile->ua) {
++    return metadata;
++  }
++  const blink::bb::UaProfile& ua = *bb_profile->ua;
++
++  // Low entropy client hints (sent with every request).
++  if (!ua.brands.empty()) {
++    metadata.brand_version_list.clear();
++    for (const blink::bb::BrandVersion& entry : ua.brands) {
++      metadata.brand_version_list.emplace_back(entry.brand, entry.version);
++    }
++  }
++  if (ua.mobile) {
++    metadata.mobile = *ua.mobile;
++  }
++  if (ua.platform) {
++    metadata.platform = *ua.platform;
++  }
++  if (only_low_entropy_ch) {
++    return metadata;
++  }
++
++  // High entropy client hints.
++  if (!ua.full_version_list.empty()) {
++    metadata.brand_full_version_list.clear();
++    for (const blink::bb::BrandVersion& entry : ua.full_version_list) {
++      metadata.brand_full_version_list.emplace_back(entry.brand, entry.version);
++    }
++  }
++  if (ua.full_version) {
++    metadata.full_version = *ua.full_version;
++  }
++  if (ua.platform_version) {
++    metadata.platform_version = *ua.platform_version;
++  }
++  if (ua.architecture) {
++    metadata.architecture = *ua.architecture;
++  }
++  if (ua.bitness) {
++    metadata.bitness = *ua.bitness;
++  }
++  if (ua.model) {
++    metadata.model = *ua.model;
++  }
++  if (ua.wow64) {
++    metadata.wow64 = *ua.wow64;
++  }
++  if (ua.mobile) {
++    // Keep Sec-CH-UA-Form-Factors in step with the mobile bit, exactly as
++    // Chromium derives it.
++    metadata.form_factors =
++        GetFormFactorsClientHint(metadata, metadata.mobile);
++  }
++  return metadata;
++}
++// BB-END ua
++
+ std::vector<std::string> GetFormFactorsClientHint(
+     const blink::UserAgentMetadata& metadata,
+     bool is_mobile) {

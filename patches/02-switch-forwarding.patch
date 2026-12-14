@@ -1,0 +1,50 @@
+diff --git a/content/browser/gpu/gpu_process_host.cc b/content/browser/gpu/gpu_process_host.cc
+index b40f374b..5c9fb686 100644
+--- a/content/browser/gpu/gpu_process_host.cc
++++ b/content/browser/gpu/gpu_process_host.cc
+@@ -89,6 +89,9 @@
+ #include "sandbox/policy/switches.h"
+ #include "services/webnn/webnn_switches.h"
+ #include "skia/buildflags.h"
++// BB-BEGIN switch-forwarding
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END switch-forwarding
+ #include "third_party/blink/public/common/tokens/tokens.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/base/ui_base_switches.h"
+@@ -250,6 +253,9 @@ GpuTerminationStatus ConvertToGpuTerminationStatus(
+ 
+ // Command-line switches to propagate to the GPU process.
+ static const char* const kSwitchNames[] = {
++    // BB-BEGIN switch-forwarding
++    blink::bb::kProfileSwitch,
++    // BB-END switch-forwarding
+     sandbox::policy::switches::kDisableSeccompFilterSandbox,
+     sandbox::policy::switches::kGpuSandboxAllowSysVShm,
+     sandbox::policy::switches::kGpuSandboxFailuresFatal,
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+index 03bdfa57..85d7c367 100644
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -205,6 +205,9 @@
+ #include "skia/ext/switches.h"
+ #include "storage/browser/quota/quota_manager.h"
+ #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
++// BB-BEGIN switch-forwarding
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END switch-forwarding
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/page/launching_process_state.h"
+ #include "third_party/blink/public/common/storage_key/storage_key.h"
+@@ -3928,6 +3931,11 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+   // Propagate the following switches to the renderer command line (along
+   // with any associated values) if present in the browser command line.
+   static const char* const kSwitchNames[] = {
++      // BB-BEGIN switch-forwarding
++      // The per-profile identity switch must reach every renderer process:
++      // frames, dedicated, shared and service workers all run in them.
++      blink::bb::kProfileSwitch,
++      // BB-END switch-forwarding
+       switches::kDisableInProcessStackTraces,
+       sandbox::policy::switches::kDisableLandlockSandbox,
+       sandbox::policy::switches::kDisableSeccompFilterSandbox,

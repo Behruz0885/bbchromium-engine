@@ -1,0 +1,172 @@
+diff --git a/third_party/blink/renderer/modules/webgl/BUILD.gn b/third_party/blink/renderer/modules/webgl/BUILD.gn
+index 7c80852a4..6046057ce 100644
+--- a/third_party/blink/renderer/modules/webgl/BUILD.gn
++++ b/third_party/blink/renderer/modules/webgl/BUILD.gn
+@@ -9,6 +9,8 @@ blink_modules_sources("webgl") {
+   sources = [
+     "angle_instanced_arrays.cc",
+     "angle_instanced_arrays.h",
++    "bb_webgl_identity.cc",
++    "bb_webgl_identity.h",
+     "ext_blend_min_max.cc",
+     "ext_blend_min_max.h",
+     "ext_clip_control.cc",
+diff --git a/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
+index 9eb36fe26..b89a10c6b 100644
+--- a/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.cc
+@@ -22,6 +22,7 @@
+ #include "third_party/blink/renderer/core/html/html_image_element.h"
+ #include "third_party/blink/renderer/core/html/media/html_video_element.h"
+ #include "third_party/blink/renderer/core/imagebitmap/image_bitmap.h"
++#include "third_party/blink/renderer/modules/webgl/bb_webgl_identity.h"
+ #include "third_party/blink/renderer/modules/webgl/webgl_active_info.h"
+ #include "third_party/blink/renderer/modules/webgl/webgl_buffer.h"
+ #include "third_party/blink/renderer/modules/webgl/webgl_fence_sync.h"
+@@ -5056,8 +5057,12 @@ ScriptValue WebGL2RenderingContextBase::GetInt64Parameter(
+     ScriptState* script_state,
+     GLenum pname) {
+   GLint64 value = 0;
+-  if (!isContextLost())
++  if (!isContextLost()) {
+     ContextGL()->GetInteger64v(pname, &value);
++    // BB-BEGIN webgl
++    bb_webgl::OverrideInt64(pname, &value);
++    // BB-END
++  }
+   return WebGLAny(script_state, value);
+ }
+ 
+diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+index 44aa41755..b96798e56 100644
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -28,6 +28,7 @@
+ #include <inttypes.h>
+ 
+ #include <memory>
++#include <optional>
+ #include <utility>
+ 
+ #include "base/bit_cast.h"
+@@ -101,6 +102,7 @@
+ #include "third_party/blink/renderer/core/typed_arrays/dom_typed_array.h"
+ #include "third_party/blink/renderer/modules/webcodecs/video_frame.h"
+ #include "third_party/blink/renderer/modules/webgl/angle_instanced_arrays.h"
++#include "third_party/blink/renderer/modules/webgl/bb_webgl_identity.h"
+ #include "third_party/blink/renderer/modules/webgl/ext_blend_min_max.h"
+ #include "third_party/blink/renderer/modules/webgl/ext_frag_depth.h"
+ #include "third_party/blink/renderer/modules/webgl/ext_shader_texture_lod.h"
+@@ -4358,6 +4360,11 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+       return ScriptValue::CreateNull(script_state->GetIsolate());
+     case WebGLDebugRendererInfo::kUnmaskedRendererWebgl:
+       if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
++        // BB-BEGIN webgl
++        if (std::optional<String> bb_renderer = bb_webgl::UnmaskedRenderer()) {
++          return WebGLAny(script_state, *bb_renderer);
++        }
++        // BB-END
+         return WebGLAny(script_state,
+                         String(ContextGL()->GetString(GL_RENDERER)));
+       }
+@@ -4367,6 +4374,11 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+       return ScriptValue::CreateNull(script_state->GetIsolate());
+     case WebGLDebugRendererInfo::kUnmaskedVendorWebgl:
+       if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
++        // BB-BEGIN webgl
++        if (std::optional<String> bb_vendor = bb_webgl::UnmaskedVendor()) {
++          return WebGLAny(script_state, *bb_vendor);
++        }
++        // BB-END
+         return WebGLAny(script_state,
+                         String(ContextGL()->GetString(GL_VENDOR)));
+       }
+@@ -4437,15 +4449,21 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+           "invalid parameter name, WEBGL_blend_func_extended not enabled");
+       return ScriptValue::CreateNull(script_state->GetIsolate());
+     case GL_MAX_COLOR_ATTACHMENTS_EXT:  // EXT_draw_buffers BEGIN
++      // BB-BEGIN webgl
+       if (ExtensionEnabled(kWebGLDrawBuffersName) || IsWebGL2())
+-        return WebGLAny(script_state, MaxColorAttachments());
++        return WebGLAny(script_state,
++                        bb_webgl::PinnedInt(pname, MaxColorAttachments()));
++      // BB-END
+       SynthesizeGLError(
+           GL_INVALID_ENUM, "getParameter",
+           "invalid parameter name, WEBGL_draw_buffers not enabled");
+       return ScriptValue::CreateNull(script_state->GetIsolate());
+     case GL_MAX_DRAW_BUFFERS_EXT:
++      // BB-BEGIN webgl
+       if (ExtensionEnabled(kWebGLDrawBuffersName) || IsWebGL2())
+-        return WebGLAny(script_state, MaxDrawBuffers());
++        return WebGLAny(script_state,
++                        bb_webgl::PinnedInt(pname, MaxDrawBuffers()));
++      // BB-END
+       SynthesizeGLError(
+           GL_INVALID_ENUM, "getParameter",
+           "invalid parameter name, WEBGL_draw_buffers not enabled");
+@@ -5516,6 +5534,24 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
+     }
+     ContextGL()->ReadPixels(x, y, width, height, format, type, data);
+   }
++
++  // BB-BEGIN webgl
++  // The read above is synchronous, `pixels` now holds the framebuffer bytes.
++  // Perturb the copy the script is about to see; the drawing buffer itself
++  // (what is displayed/composited) is not touched.
++  if (bb_webgl::ReadbackNoiseEnabled()) {
++    // Size of the default framebuffer when it is the one that was read (GL
++    // does not write pixels outside of it); unknown (0x0) for FBOs.
++    gfx::Size bb_framebuffer_size;
++    if (!framebuffer && GetDrawingBuffer()) {
++      bb_framebuffer_size = GetDrawingBuffer()->Size();
++    }
++    bb_webgl::PerturbReadPixels(
++        x, y, width, height, format, type, GetPackPixelStoreParams(),
++        bb_framebuffer_size.width(), bb_framebuffer_size.height(),
++        pixels->ByteSpanMaybeShared().subspan(offset_in_bytes.ValueOrDie()));
++  }
++  // BB-END
+ }
+ 
+ void WebGLRenderingContextBase::RenderbufferStorageImpl(
+@@ -8125,6 +8161,9 @@ ScriptValue WebGLRenderingContextBase::GetFloatParameter(
+   GLfloat value = 0;
+   if (!isContextLost()) {
+     ContextGL()->GetFloatv(pname, &value);
++    // BB-BEGIN webgl
++    bb_webgl::OverrideFloat(pname, &value);
++    // BB-END
+   }
+   return WebGLAny(script_state, value);
+ }
+@@ -8135,6 +8174,9 @@ ScriptValue WebGLRenderingContextBase::GetIntParameter(
+   GLint value = 0;
+   if (!isContextLost()) {
+     ContextGL()->GetIntegerv(pname, &value);
++    // BB-BEGIN webgl
++    bb_webgl::OverrideInt(pname, &value);
++    // BB-END
+     switch (pname) {
+       case GL_IMPLEMENTATION_COLOR_READ_FORMAT:
+       case GL_IMPLEMENTATION_COLOR_READ_TYPE:
+@@ -8189,6 +8231,9 @@ ScriptValue WebGLRenderingContextBase::GetWebGLFloatArrayParameter(
+     default:
+       NOTIMPLEMENTED();
+   }
++  // BB-BEGIN webgl
++  bb_webgl::OverrideFloatArray(pname, base::span(value).first(length));
++  // BB-END
+   return WebGLAny(script_state,
+                   DOMFloat32Array::Create(base::span(value).first(length)));
+ }
+@@ -8211,6 +8256,9 @@ ScriptValue WebGLRenderingContextBase::GetWebGLIntArrayParameter(
+     default:
+       NOTIMPLEMENTED();
+   }
++  // BB-BEGIN webgl
++  bb_webgl::OverrideIntArray(pname, base::span(value).first(length));
++  // BB-END
+   return WebGLAny(script_state,
+                   DOMInt32Array::Create(base::span(value).first(length)));
+ }

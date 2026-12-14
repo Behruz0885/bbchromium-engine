@@ -1,0 +1,110 @@
+diff --git a/third_party/blink/renderer/modules/battery/battery_manager.cc b/third_party/blink/renderer/modules/battery/battery_manager.cc
+index 51cdc75ce..89a859ac2 100644
+--- a/third_party/blink/renderer/modules/battery/battery_manager.cc
++++ b/third_party/blink/renderer/modules/battery/battery_manager.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "third_party/blink/renderer/modules/battery/battery_manager.h"
+ 
++// BB-BEGIN battery
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END
+ #include "third_party/blink/public/mojom/frame/lifecycle.mojom-blink.h"
+ #include "third_party/blink/renderer/core/dom/dom_exception.h"
+ #include "third_party/blink/renderer/core/dom/events/event.h"
+@@ -100,6 +103,18 @@ void BatteryManager::DidUpdateData() {
+ 
+   BatteryStatus old_status = battery_status_;
+   battery_status_ = *battery_dispatcher_->LatestData();
++  // BB-BEGIN battery
++  // Under a BrowserBest profile that carries a "media" section every page sees
++  // the state of a desktop on AC power (charging, level 1, charging time 0,
++  // discharging time Infinity: the default-constructed BatteryStatus). The real
++  // level / charging state of a laptop is a short-lived tracking identifier and
++  // is never exposed; the constant status also means no `*change` event is ever
++  // dispatched. Without a "media" section the real value is kept.
++  if (const bb::Profile* bb_profile = bb::GetProfile();
++      bb_profile && bb_profile->media) {
++    battery_status_ = BatteryStatus();
++  }
++  // BB-END
+ 
+   if (battery_property_->GetState() == BatteryProperty::kPending) {
+     battery_property_->Resolve(this);
+diff --git a/third_party/blink/renderer/modules/mediastream/media_devices.cc b/third_party/blink/renderer/modules/mediastream/media_devices.cc
+index 55281de48..c1abaf84a 100644
+--- a/third_party/blink/renderer/modules/mediastream/media_devices.cc
++++ b/third_party/blink/renderer/modules/mediastream/media_devices.cc
+@@ -5,6 +5,10 @@
+ #include "third_party/blink/renderer/modules/mediastream/media_devices.h"
+ 
+ #include <algorithm>
++// BB-BEGIN media
++#include <limits>
++#include <optional>
++// BB-END
+ #include <utility>
+ 
+ #include "base/feature_list.h"
+@@ -17,6 +21,9 @@
+ #include "media/base/media_permission.h"
+ #include "mojo/public/cpp/bindings/remote.h"
+ #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
++// BB-BEGIN media
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/mediastream/media_devices.h"
+ #include "third_party/blink/public/mojom/media/capture_handle_config.mojom-blink.h"
+@@ -88,6 +95,37 @@ namespace {
+ 
+ constexpr base::TimeDelta kEnumerateDevicesTimeout = base::Seconds(4);
+ 
++// BB-BEGIN media
++// Upper bound of devices of `type` that a page may see under the BrowserBest
++// profile. The profile only ever LIMITS what the host really has: it never
++// invents a device that getUserMedia() could not open. No limit without a
++// profile, without a `media` section, or for a type the profile does not name.
++wtf_size_t BbMaxDevicesOfType(mojom::blink::MediaDeviceType type) {
++  const bb::Profile* profile = bb::GetProfile();
++  if (!profile || !profile->media) {
++    return std::numeric_limits<wtf_size_t>::max();
++  }
++  std::optional<int> count;
++  switch (type) {
++    case mojom::blink::MediaDeviceType::kMediaAudioInput:
++      count = profile->media->audio_inputs;
++      break;
++    case mojom::blink::MediaDeviceType::kMediaVideoInput:
++      count = profile->media->video_inputs;
++      break;
++    case mojom::blink::MediaDeviceType::kMediaAudioOutput:
++      count = profile->media->audio_outputs;
++      break;
++    default:
++      break;
++  }
++  if (!count || *count < 0) {
++    return std::numeric_limits<wtf_size_t>::max();
++  }
++  return static_cast<wtf_size_t>(*count);
++}
++// BB-END
++
+ void SendLogMessage(const std::string& message) {
+   blink::WebRtcLogMessage("MD::" + message);
+ }
+@@ -1465,6 +1503,13 @@ void MediaDevices::DevicesEnumerated(
+     for (wtf_size_t j = 0; j < enumeration[i].size(); ++j) {
+       mojom::blink::MediaDeviceType device_type =
+           static_cast<mojom::blink::MediaDeviceType>(i);
++      // BB-BEGIN media
++      // Keep the first N devices of this kind, in the order the browser sent
++      // them. The capability vectors are indexed by `j` and stay valid.
++      if (j >= BbMaxDevicesOfType(device_type)) {
++        break;
++      }
++      // BB-END
+       WebMediaDeviceInfo device_info = enumeration[i][j];
+       String device_label = String::FromUtf8(device_info.label);
+       if (device_type == mojom::blink::MediaDeviceType::kMediaAudioInput ||

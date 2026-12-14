@@ -1,0 +1,78 @@
+# BrowserBest Chromium (bbchromium) - GN args for Chromium 159.0.8154.59, Windows x64, release.
+#
+# Every name below was grep-verified as a declare_args() member at this tag (file:line given).
+# Names marked [dep] live in a DEPS repository that is NOT part of the chromium/src tree; they
+# were verified in that repository at the revision pinned by DEPS (googlesource, text fetch).
+# Line endings: LF (GN accepts both; the engine repo is LF everywhere).
+# scripts/build.ps1 copies this file to out\bb\args.gn (and may append concurrent_links, or flip the
+# two codec lines when called with -ProprietaryCodecs $false).
+
+# --- target / mode ---------------------------------------------------------------------------
+target_cpu = "x64"                      # build/config/BUILDCONFIG.gn:59
+is_debug = false                        # build/config/BUILDCONFIG.gn:160
+is_official_build = false               # build/config/BUILDCONFIG.gn:136 (no Google signing/PGO/LTO)
+is_component_build = false              # build/config/BUILDCONFIG.gn:171 (one chrome.dll, easy to package)
+dcheck_always_on = false                # build/config/dcheck_always_on.gni:25
+treat_warnings_as_errors = false        # build/config/compiler/compiler.gni:169 (do not fail CI on a new warning)
+
+# --- debug info: none (disk, link time, RAM) -------------------------------------------------
+symbol_level = 0                        # build/config/compiler/compiler.gni:161 (default for a non-official Windows release is 2: compiler.gni:145-150)
+blink_symbol_level = 0                  # third_party/blink/renderer/config.gni:40
+v8_symbol_level = 0                     # [dep] v8/gni/v8.gni:108 (v8 @ f2f87d7723b0)
+
+# --- optimisation: cheap, no PGO, no LTO -----------------------------------------------------
+chrome_pgo_phase = 0                    # build/config/compiler/pgo/pgo.gni:26
+use_thin_lto = false                    # build/config/compiler/compiler.gni:90
+
+# --- build tool ------------------------------------------------------------------------------
+# autoninja dispatches to siso when use_siso is true (build/toolchain/siso.gni:20). Plain ninja is
+# what ungoogled-chromium-windows CI uses and is the least surprising on a CI box.
+use_siso = false                        # build/toolchain/siso.gni:20
+
+# --- media: H.264/AAC for the user's own use, Widevine support compiled in -------------------
+proprietary_codecs = true               # build/config/features.gni:31
+ffmpeg_branding = "Chrome"              # [dep] third_party/ffmpeg/ffmpeg_options.gni:24 (ffmpeg @ 50888952b939)
+enable_widevine = true                  # third_party/widevine/cdm/widevine.gni:14 (CDM itself is NOT built or shipped)
+
+# --- no Google service keys, no field-trial test config, no reporting -------------------------
+# "no" (not "") is deliberate: HasAPIKeyConfigured() is `api_key_ != "dummytoken"` (google_apis/api_key_cache.cc:341) and
+# chrome/browser/ui/startup/infobar_utils.cc:256 shows the "Google API keys are missing" infobar only when it is false; any
+# other value counts as configured. A key "no" cannot authenticate to Google (requests that carry it are rejected
+# server-side); it does not stop the browser from sending them. HasOAuthClientConfigured() stays false (only the main client
+# id/secret are set), which only matters for browser sign-in/sync, not for web logins.
+google_api_key = "no"                   # google_apis/BUILD.gn:25
+google_default_client_id = "no"         # google_apis/BUILD.gn:28
+google_default_client_secret = "no"     # google_apis/BUILD.gn:31
+disable_fieldtrial_testing_config = true  # components/variations/service/BUILD.gn:14 (default false = testing/variations/fieldtrial_testing_config.json IS baked in, :25-27)
+enable_reporting = false                # net/features.gni:36 (RISK: first thing to revert if //net or //content fail to build)
+
+# --- combination checked against the asserts of this tag ---------------------------------------
+# enable_widevine=true without Chrome branding is allowed ("can be optionally enabled in Chromium on non-Android platforms",
+# third_party/widevine/cdm/widevine.gni:9-14; third_party/widevine/cdm/BUILD.gn:15 only asserts bundle_widevine_cdm, which stays
+# false here). It compiles the Widevine component installer in (chrome/browser/component_updater/BUILD.gn:102): at run time the
+# component updater may contact Google unless disabled by the launcher (docs/BUILD.md section 8.3).
+# proprietary_codecs=true needs no other arg (media/media_options.gni asserts only go the other way: X requires proprietary_codecs);
+# ffmpeg_branding is "Chromium" | "Chrome" only ([dep] ffmpeg_options.gni:51 assert, ffmpeg @ 50888952b939).
+# is_official_build=false + is_debug=false + dcheck_always_on=false: legal (BUILDCONFIG.gn:175 only forbids official+debug).
+# NOTE (consequence of .gn default_args): clang_unsafe_buffers_paths is set there, so clang_use_unsafe_buffers_plugin is true and
+# enable_precompiled_headers is FALSE (build/config/pch.gni:18-20). Which plugin diagnostics stop the build with
+# treat_warnings_as_errors=false (clang-cl gets /WX only from config("treat_warnings_as_errors"), compiler/BUILD.gn:1825-1829, applied at :2288/:2332):
+#   * HARD ERRORS (DiagnosticsEngine::Error, independent of /WX): the raw_ptr plugin = raw pointer / raw_ref / base::span class FIELDS must be
+#     raw_ptr / raw_ref / raw_span, bad casts, raw_ptr to stack-allocated types (tools/clang/raw_ptr_plugin/FindBadRawPtrPatterns.cpp:47,138,179,221,305,357,361).
+#     On because clang_use_chrome_plugins defaults to true (build/config/clang/clang.gni:66) and _raw_ptr_plugin_default holds for non-official
+#     builds (clang.gni:53-59, :77-79; plugin arguments build/config/clang/BUILD.gn:51-101).
+#   * only WARNINGS here: unsafe-buffers (tools/clang/plugins/UnsafeBuffersPlugin.cpp:335-343), chromium-style (tools/clang/plugins/ChromeClassTester.cpp:166-168)
+#     and the Oilpan/blink GC plugin (tools/clang/blink_gc_plugin/DiagnosticsReporter.cpp:449-450): all three are `getWarningsAsErrors() ? Error : Warning`.
+#     They would become errors with treat_warnings_as_errors=true.
+
+# --- deliberately NOT set -----------------------------------------------------------------------
+# enable_nacl            : no declare_args() member at this tag (NaCl is gone) - an undeclared arg fails `gn gen --fail-on-unused-args` (build.ps1).
+# is_clang               : default is already true on Windows (BUILDCONFIG.gn:139).
+# enable_swiftshader     : keep the default (ui/gl/features.gni:27) so WebGL still has a software fallback.
+# safe_browsing_mode = 0 : optional, components/safe_browsing/buildflags.gni:23. Keep the default for minimal rebase surface;
+#                          without google_api_key it cannot reach Google anyway.
+# concurrent_links       : build/toolchain/concurrent_links.gni:21 - build.ps1 -ConcurrentLinks N appends it when RAM is tight.
+# rust_crubit_root       : build/config/rust.gni:80 - only needed when targets use Crubit; the DEPS rust-toolchain is used as is.
+# v8_metagen_libclang_so : [dep] only for platforms WITHOUT a prebuilt llvm-libclang package (ppc64, s390x); Windows gets
+#                          src/third_party/llvm-libclang from DEPS. (ungoogled-chromium-windows sets it because it assembles
+#                          its own toolchain from a tarball; the gclient flow here does not.)

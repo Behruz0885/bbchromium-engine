@@ -1,0 +1,167 @@
+# One time-boxed stage of the bbchromium build. Called by build-engine.yml (reusable workflow).
+#
+# Needs: no secrets. Token permissions: contents: read (checkout only). Artifacts use the runner's
+# built-in artifact service, which does not need extra permissions.
+#
+# Stage N (N > 1) restores the state artifact "bb-state-<N-1>" (sources + DEPS checkouts + out\bb, no .git),
+# builds until the time box is reached, then either uploads the packaged zip (build finished) or uploads
+# "bb-state-<N>" for the next stage.
+#
+# Verified on 2026-12-14 against the GitHub API / repos: actions/checkout v7 (latest v7.0.1), actions/upload-artifact v7
+# (latest v7.0.2, node24), actions/download-artifact v8 (latest v8.0.2, node24) - the major tags v7/v7/v8 exist; the
+# runner label windows-2025-vs2026 exists in actions/runner-images README (image 20261207.335, Visual Studio Enterprise
+# 2026 18.12, ATLMFC, 7-Zip, Git, PowerShell 7.6) BUT its deprecation began on 2026-12-01 (runner-images issue #15373).
+# The replacement labels windows-2025 / windows-latest carry VS 2022 17.14 today (Windows2025-Readme.md, image
+# 20261129.346.1) and are announced to move to Visual Studio 2027, which build/vs_toolchain.py of Chromium 159 does not
+# know (MSVS_VERSIONS = 2026, 2022, 2019, 2017). If the label stops resolving, use a self-hosted runner / rented VM
+# (docs/BUILD.md section 7.1) or a runner that has VS 2026. Node24 actions need runner >= 2.327.1 (self-hosted).
+# UNVERIFIED (nobody could run this workflow): artifact size acceptance for tens of GB, the winsdksetup URL,
+# free disk of the hosted image (preflight below fails fast).
+name: build-stage
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: Stage number (1-based)
+        type: number
+        required: true
+      resume:
+        description: Restore the state artifact of the previous stage first
+        type: boolean
+        required: true
+      restore_artifact:
+        description: Name of the state artifact to restore (bb-state-<N-1>); empty on stage 1
+        type: string
+        required: false
+        default: ''
+      chromium_tag:
+        type: string
+        required: true
+      runner:
+        description: runs-on label, or a JSON array such as ["self-hosted","windows","x64"]
+        type: string
+        required: true
+      stage_limit_minutes:
+        description: Job timeout in minutes (hosted max 360; 0 is not allowed here, use a large number for self-hosted)
+        type: number
+        required: true
+      proprietary_codecs:
+        type: boolean
+        required: true
+    outputs:
+      finished:
+        description: "'true' when the build finished and the zip was uploaded"
+        value: ${{ jobs.stage.outputs.finished }}
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    name: stage ${{ inputs.stage }}
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+    timeout-minutes: ${{ inputs.stage_limit_minutes }}
+    outputs:
+      finished: ${{ steps.run.outputs.finished }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out the engine repo (scripts, patches, files)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Record stage start time
+        run: |
+          "STAGE_T0=$((Get-Date).ToUniversalTime().ToString('o'))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Preflight (disk, Visual Studio, long paths, Defender exclusion)
+        run: |
+          $min = 120
+          $root = $null
+          foreach ($d in @('C', 'D', 'E')) {
+            $p = Get-PSDrive -Name $d -ErrorAction SilentlyContinue
+            if ($p) {
+              $free = [math]::Round($p.Free / 1GB, 1)
+              $fs = ''
+              try { $fs = (New-Object System.IO.DriveInfo ($d + ':')).DriveFormat } catch { }
+              Write-Host "${d}: free $free GB, file system '$fs'"
+              # NTFS only: docs/windows_build_instructions.md; the hosted D: drive moves to ReFS from 2026-11-30 (runner-images #15315)
+              if (-not $root -and $free -ge $min -and $fs -eq 'NTFS') { $root = $d }
+            }
+          }
+          if (-not $root) {
+            throw "No NTFS drive with >= $min GB free. Hosted runners list a 14 GB SSD in the docs; use a larger runner or a self-hosted runner (docs/BUILD.md)."
+          }
+          # build/vs_toolchain.py (DEPOT_TOOLS_WIN_TOOLCHAIN=0) accepts VS 2026 (Program Files\Microsoft Visual Studio\18\<edition>) first, then 2022.
+          $vs26 = @(Get-ChildItem -Path "$env:ProgramFiles\Microsoft Visual Studio\18" -Directory -ErrorAction SilentlyContinue)
+          $vs22 = @(Get-ChildItem -Path "$env:ProgramFiles\Microsoft Visual Studio\2022" -Directory -ErrorAction SilentlyContinue)
+          Write-Host ("Visual Studio 2026 editions: " + (($vs26 | ForEach-Object { $_.Name }) -join ', ') + "; 2022 editions: " + (($vs22 | ForEach-Object { $_.Name }) -join ', '))
+          if ($vs26.Count -eq 0 -and $vs22.Count -eq 0) { throw 'Neither Visual Studio 2026 nor 2022 found; Chromium 159 (vs_toolchain.py) supports 2026, 2022, 2019, 2017 only.' }
+          if ($vs26.Count -eq 0) { Write-Host '::warning::Only Visual Studio 2022 found: docs/windows_build_instructions.md requires 2026 (>= 18.0.0); a 2022 build is UNVERIFIED for this tag.' }
+          "BB_ROOT=${root}:\cr" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BB_STATE=${root}:\bb-state" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          git config --system core.longpaths true
+          try { Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 } catch { Write-Host "LongPathsEnabled not set: $_" }
+          try { Add-MpPreference -ExclusionPath "${root}:\cr", "${root}:\bb-state" } catch { Write-Host "Defender exclusion not set: $_" }
+
+      - name: Install Windows SDK 10.0.28000.0 if missing
+        run: ./scripts/install-winsdk.ps1
+
+      - name: Restore state of the previous stage
+        if: ${{ inputs.resume }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.restore_artifact }}
+          path: ${{ env.BB_STATE }}
+
+      - name: Unpack state
+        if: ${{ inputs.resume }}
+        run: |
+          $first = Join-Path $env:BB_STATE 'bb-state.7z.001'
+          if (-not (Test-Path -LiteralPath $first)) { throw "State volume not found: $first" }
+          $parent = Split-Path -Parent $env:BB_ROOT
+          $7z = Get-Command 7z -ErrorAction SilentlyContinue
+          if ($7z) { $7z = $7z.Source } else { $7z = Join-Path $env:ProgramFiles '7-Zip\7z.exe' }
+          if (-not (Test-Path -LiteralPath $7z)) { throw '7z not found (install 7-Zip or put it on PATH).' }
+          & $7z x $first "-o$parent" -y -bso0 -bsp0
+          $rc = $LASTEXITCODE
+          # exit code 1 = non-fatal warning (e.g. a locked file); >= 2 = error
+          if ($rc -ge 2) { throw "7z extract failed: $rc" }
+          if ($rc -eq 1) { Write-Host '::warning::7z reported non-fatal warnings (exit code 1) while unpacking the state; continuing.' }
+          # The runner's pwsh wrapper appends 'if (Test-Path variable:\LASTEXITCODE) { exit $LASTEXITCODE }' to every step
+          # (actions/runner ScriptHandlerHelpers.cs): without this reset a warning (1) would still fail the step.
+          $global:LASTEXITCODE = 0
+          Remove-Item -LiteralPath $env:BB_STATE -Recurse -Force
+
+      - name: Sync / patch / build / package
+        id: run
+        run: |
+          ./scripts/ci-stage.ps1 -Stage ${{ inputs.stage }} -Tag '${{ inputs.chromium_tag }}' `
+            -Root $env:BB_ROOT -StateDir $env:BB_STATE `
+            -ProprietaryCodecs ([bool]::Parse('${{ inputs.proprietary_codecs }}')) `
+            -StageLimitMinutes ${{ inputs.stage_limit_minutes }}
+
+      - name: Upload state for the next stage
+        if: ${{ steps.run.outputs.finished != 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: bb-state-${{ inputs.stage }}
+          path: ${{ env.BB_STATE }}
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload the packaged zip (never contains Widevine)
+        if: ${{ steps.run.outputs.finished == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: bbchromium-win-x64
+          path: |
+            dist/bbchromium-*-win-x64.zip
+            dist/bbchromium-*-win-x64.zip.sha256
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error

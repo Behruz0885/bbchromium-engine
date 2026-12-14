@@ -1,0 +1,327 @@
+diff --git a/third_party/blink/renderer/modules/font_access/font_access.cc b/third_party/blink/renderer/modules/font_access/font_access.cc
+index c5984f34c..87d6cb4f8 100644
+--- a/third_party/blink/renderer/modules/font_access/font_access.cc
++++ b/third_party/blink/renderer/modules/font_access/font_access.cc
+@@ -22,6 +22,10 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/modules/font_access/font_metadata.h"
+ #include "third_party/blink/renderer/platform/bindings/script_state.h"
++// BB-BEGIN fonts
++#include "third_party/blink/renderer/platform/fonts/font_cache.h"
++#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
++// BB-END
+ 
+ namespace blink {
+ 
+@@ -153,6 +157,14 @@ void FontAccess::DidGetEnumerationResponse(
+ 
+   HeapVector<Member<FontMetadata>> entries;
+   for (const auto& element : table.fonts()) {
++    // BB-BEGIN fonts
++    // Same visibility rule as the CSS / canvas lookups: a family that the
++    // profile hides is not enumerated, exactly as if it were not installed.
++    if (FontCache::IsFamilyHiddenByProfile(
++            AtomicString::FromUtf8(element.family()))) {
++      continue;
++    }
++    // BB-END
+     // If the optional postscript name filter is set in QueryOptions,
+     // only allow items that match.
+     if (has_postscript_name_filter &&
+diff --git a/third_party/blink/renderer/platform/fonts/font_cache.cc b/third_party/blink/renderer/platform/fonts/font_cache.cc
+index 36cc5f5ab..4ea561e25 100644
+--- a/third_party/blink/renderer/platform/fonts/font_cache.cc
++++ b/third_party/blink/renderer/platform/fonts/font_cache.cc
+@@ -33,10 +33,24 @@
+ 
+ #include <limits>
+ #include <memory>
++// BB-BEGIN fonts
++#include <iterator>
++#include <string>
++#include <string_view>
++#include <utility>
++#include <vector>
++// BB-END
+ 
+ #include "base/byte_size.h"
++// BB-BEGIN fonts
++#include "base/containers/flat_set.h"
++#include "base/containers/span.h"
++// BB-END
+ #include "base/debug/alias.h"
+ #include "base/feature_list.h"
++// BB-BEGIN fonts
++#include "base/no_destructor.h"
++// BB-END
+ #include "base/notreached.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "base/strings/escape.h"
+@@ -46,6 +60,9 @@
+ #include "base/trace_event/trace_event.h"
+ #include "build/build_config.h"
+ #include "skia/ext/font_utils.h"
++// BB-BEGIN fonts
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/platform/platform.h"
+ #include "third_party/blink/public/platform/web_font_prewarmer.h"
+@@ -80,6 +97,93 @@
+ 
+ namespace blink {
+ 
++// BB-BEGIN fonts
++namespace {
++
++// Families Chromium itself looks up BY NAME and that exist on every Windows
++// install: the default generic-family backing fonts (WebPreferences:
++// standard/serif = Times New Roman, sans-serif = Arial, fixed = Courier New or
++// Consolas; locale_settings_win.grd: cursive = Comic Sans MS, fantasy =
++// Impact, math = Cambria Math) and the UI / hard-fallback fonts. They are never
++// hidden, so generic families, form controls and the last-resort font keep
++// working. Lowercase; compared case-folded.
++constexpr std::string_view kBbEssentialFamilies[] = {
++    "arial",
++    "cambria math",
++    "comic sans ms",
++    "consolas",
++    "courier new",
++    "impact",
++    "microsoft sans serif",
++    "segoe ui",
++    "times new roman",
++};
++
++std::string BbFoldFamily(const String& family) {
++  return family.FoldCase().Utf8();
++}
++
++// Case-folded set of the visible families. Built once from the immutable
++// profile; read-only afterwards, so it is safe to share between threads.
++class BbFontAllowlist {
++ public:
++  explicit BbFontAllowlist(const bb::FontsProfile& fonts) {
++    std::vector<std::string> names;
++    names.reserve(fonts.list.size() + std::size(kBbEssentialFamilies));
++    for (std::string_view essential : kBbEssentialFamilies) {
++      names.emplace_back(essential);
++    }
++    for (const std::string& name : fonts.list) {
++      const String family = String::FromUtf8(name);
++      if (!family.empty()) {
++        names.push_back(BbFoldFamily(family));
++      }
++    }
++    families_ = base::flat_set<std::string>(std::move(names));
++  }
++
++  bool Contains(const AtomicString& family) const {
++    return families_.contains(BbFoldFamily(family));
++  }
++
++ private:
++  base::flat_set<std::string> families_;
++};
++
++// For `src: local()` lookups, which are keyed by full / PostScript name: the
++// face is hidden when none of the family names of its typeface is visible.
++bool BbIsTypefaceHidden(const FontPlatformData& platform_data) {
++  const bb::Profile* profile = bb::GetProfile();
++  if (!profile || profile->fonts.mode != bb::FontMode::kAllowlist) {
++    return false;
++  }
++  SkTypeface* typeface = platform_data.Typeface();
++  if (!typeface) {
++    return false;
++  }
++  SkTypeface::LocalizedStrings* family_names =
++      typeface->createFamilyNameIterator();
++  if (!family_names) {
++    return false;
++  }
++  bool has_name = false;
++  bool has_visible_name = false;
++  SkTypeface::LocalizedString family_name;
++  while (!has_visible_name && family_names->next(&family_name)) {
++    if (!family_name.fString.size()) {
++      continue;
++    }
++    has_name = true;
++    has_visible_name = !FontCache::IsFamilyHiddenByProfile(
++        AtomicString::FromUtf8(base::as_byte_span(family_name.fString)));
++  }
++  family_names->unref();
++  return has_name && !has_visible_name;
++}
++
++}  // namespace
++// BB-END
++
+ const char kColorEmojiLocale[] = "und-Zsye";
+ const char kMonoEmojiLocale[] = "und-Zsym";
+ 
+@@ -174,15 +278,71 @@ void FontCache::AcceptLanguagesChanged(const String& accept_languages) {
+   LayoutLocale::AcceptLanguagesChanged(accept_languages);
+ }
+ 
++// BB-BEGIN fonts
++// static
++bool FontCache::IsFamilyHiddenByProfile(const AtomicString& family) {
++  const bb::Profile* profile = bb::GetProfile();
++  if (!profile || profile->fonts.mode != bb::FontMode::kAllowlist) {
++    return false;
++  }
++  // Not a family name: an empty name and `system-ui` (resolved to the OS UI
++  // font by GetFontPlatformData()) have their own resolution.
++  if (family.empty() || family == font_family_names::kSystemUi) {
++    return false;
++  }
++#if BUILDFLAG(IS_WIN)
++  // The OS UI fonts (form controls, `font: menu` and friends) are looked up
++  // by name and depend on the OS UI language.
++  for (const AtomicString* ui_family :
++       {menu_font_family_name_, small_caption_font_family_name_,
++        status_font_family_name_}) {
++    if (ui_family && EqualIgnoringAsciiCase(family, *ui_family)) {
++      return false;
++    }
++  }
++#endif  // BUILDFLAG(IS_WIN)
++  static const base::NoDestructor<BbFontAllowlist> allowlist(profile->fonts);
++  return !allowlist->Contains(family);
++}
++// BB-END
++
+ const SimpleFontData* FontCache::GetFontData(
+     const FontDescription& font_description,
+     const AtomicString& family,
+     AlternateFontName altername_font_name) {
++  // BB-BEGIN fonts
++  // A hidden family is "not installed": same result as a failed lookup.
++  // `local()` lookups are keyed by unique name and are checked below.
++  if (altername_font_name != AlternateFontName::kLocalUniqueFace) {
++    const AtomicString& adjusted_family =
++        AdjustFamilyNameToAvoidUnsupportedFonts(family);
++    if (IsFamilyHiddenByProfile(adjusted_family)) {
++      // An uninstalled family is still matched through its alias (Helvetica
++      // -> Arial, see FontPlatformDataCache::GetOrCreateFontPlatformData()):
++      // resolve the alias only, never the hidden installed family itself.
++      if (altername_font_name != AlternateFontName::kAllowAlternate) {
++        return nullptr;
++      }
++      const AtomicString& alias = AlternateFamilyName(adjusted_family);
++      if (alias.empty() || IsFamilyHiddenByProfile(alias)) {
++        return nullptr;
++      }
++      return GetFontData(font_description, alias,
++                         AlternateFontName::kNoAlternate);
++    }
++  }
++  // BB-END
+   if (const FontPlatformData* platform_data = GetFontPlatformData(
+           font_description,
+           FontFaceCreationParams(
+               AdjustFamilyNameToAvoidUnsupportedFonts(family)),
+           altername_font_name)) {
++    // BB-BEGIN fonts
++    if (altername_font_name == AlternateFontName::kLocalUniqueFace &&
++        BbIsTypefaceHidden(*platform_data)) {
++      return nullptr;
++    }
++    // BB-END
+     return FontDataFromFontPlatformData(
+         platform_data, font_description.SubpixelAscentDescent());
+   }
+@@ -199,6 +359,13 @@ const SimpleFontData* FontCache::FontDataFromFontPlatformData(
+ bool FontCache::IsPlatformFamilyMatchAvailable(
+     const FontDescription& font_description,
+     const AtomicString& family) {
++  // BB-BEGIN fonts
++  const AtomicString& adjusted_family =
++      AdjustFamilyNameToAvoidUnsupportedFonts(family);
++  if (IsFamilyHiddenByProfile(adjusted_family)) {
++    return false;
++  }
++  // BB-END
+   return GetFontPlatformData(
+       font_description,
+       FontFaceCreationParams(AdjustFamilyNameToAvoidUnsupportedFonts(family)),
+@@ -213,9 +380,12 @@ bool FontCache::IsPlatformFontUniqueNameMatchAvailable(
+     return false;
+   }
+ 
+-  return GetFontPlatformData(font_description,
+-                             FontFaceCreationParams(unique_font_name),
+-                             AlternateFontName::kLocalUniqueFace);
++  // BB-BEGIN fonts
++  const FontPlatformData* platform_data = GetFontPlatformData(
++      font_description, FontFaceCreationParams(unique_font_name),
++      AlternateFontName::kLocalUniqueFace);
++  return platform_data && !BbIsTypefaceHidden(*platform_data);
++  // BB-END
+ }
+ 
+ String FontCache::FirstAvailableOrFirst(const String& families) {
+diff --git a/third_party/blink/renderer/platform/fonts/font_cache.h b/third_party/blink/renderer/platform/fonts/font_cache.h
+index a93983864..0bb6fe136 100644
+--- a/third_party/blink/renderer/platform/fonts/font_cache.h
++++ b/third_party/blink/renderer/platform/fonts/font_cache.h
+@@ -132,6 +132,16 @@ class PLATFORM_EXPORT FontCache final {
+       const FontDescription&,
+       const AtomicString& unique_font_name);
+ 
++  // BB-BEGIN fonts
++  // True when the BrowserBest font allowlist (profile fonts.mode ==
++  // "allowlist") makes `family` behave exactly like an UNINSTALLED family:
++  // the family is neither on the profile list nor an essential system family
++  // (generic-family backing fonts, UI fonts, hard fallbacks). Always false
++  // without a profile or in mode "off". Pure function of the immutable
++  // profile: safe on every thread, no allocation without a profile.
++  static bool IsFamilyHiddenByProfile(const AtomicString& family);
++  // BB-END
++
+   static String FirstAvailableOrFirst(const String&);
+ 
+   void AddClient(FontCacheClient*);
+diff --git a/third_party/blink/renderer/platform/fonts/skia/font_cache_skia.cc b/third_party/blink/renderer/platform/fonts/skia/font_cache_skia.cc
+index 0e1e1c8e5..c8fb04144 100644
+--- a/third_party/blink/renderer/platform/fonts/skia/font_cache_skia.cc
++++ b/third_party/blink/renderer/platform/fonts/skia/font_cache_skia.cc
+@@ -121,6 +121,14 @@ const FontPlatformData* FontCache::CreateFontPlatformDataForCharacter(
+ const SimpleFontData* FontCache::FallbackOnStandardFontStyle(
+     const FontDescription& font_description,
+     UChar32 character) {
++  // BB-BEGIN fonts
++  // This retries the FIRST family of the description with a standard style.
++  // A hidden family is "not installed" here too, otherwise it would leak
++  // through the fallback path.
++  if (IsFamilyHiddenByProfile(font_description.Family().FamilyName())) {
++    return nullptr;
++  }
++  // BB-END
+   FontDescription substitute_description(font_description);
+   substitute_description.SetStyle(kNormalSlopeValue);
+   substitute_description.SetWeight(kNormalWeightValue);
+diff --git a/third_party/blink/renderer/platform/fonts/win/font_cache_skia_win.cc b/third_party/blink/renderer/platform/fonts/win/font_cache_skia_win.cc
+index c1a11e47f..1f99a3703 100644
+--- a/third_party/blink/renderer/platform/fonts/win/font_cache_skia_win.cc
++++ b/third_party/blink/renderer/platform/fonts/win/font_cache_skia_win.cc
+@@ -230,7 +230,16 @@ const SimpleFontData* FontCache::GetDWriteFallbackFamily(
+       font_description, fallback_priority, codepoint);
+   DCHECK(fallback_locale);
+ 
+-  const std::string family_name = font_description.Family().FamilyName().Utf8();
++  // BB-BEGIN fonts
++  // The first family of the description is only a hint for DirectWrite's
++  // fallback, but it returns that family itself when it covers the character.
++  // A hidden family must not steer the fallback: pass no hint, which is what
++  // an uninstalled family amounts to.
++  const std::string family_name =
++      IsFamilyHiddenByProfile(font_description.Family().FamilyName())
++          ? std::string()
++          : font_description.Family().FamilyName().Utf8();
++  // BB-END
+ 
+   Bcp47Vector locales;
+   locales.push_back(fallback_locale->LocaleForSkFontMgr());

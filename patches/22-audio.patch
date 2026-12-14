@@ -1,0 +1,152 @@
+diff --git a/third_party/blink/renderer/modules/webaudio/BUILD.gn b/third_party/blink/renderer/modules/webaudio/BUILD.gn
+index 170ae8040..f299efebf 100644
+--- a/third_party/blink/renderer/modules/webaudio/BUILD.gn
++++ b/third_party/blink/renderer/modules/webaudio/BUILD.gn
+@@ -76,6 +76,8 @@ blink_modules_sources("webaudio") {
+     "audio_worklet_processor_error_details.h",
+     "base_audio_context.cc",
+     "base_audio_context.h",
++    "bb_audio_noise.cc",
++    "bb_audio_noise.h",
+     "biquad_filter_handler.cc",
+     "biquad_filter_handler.h",
+     "biquad_filter_node.cc",
+diff --git a/third_party/blink/renderer/modules/webaudio/dynamics_compressor_node.cc b/third_party/blink/renderer/modules/webaudio/dynamics_compressor_node.cc
+index 78143d2f9..43d0982e0 100644
+--- a/third_party/blink/renderer/modules/webaudio/dynamics_compressor_node.cc
++++ b/third_party/blink/renderer/modules/webaudio/dynamics_compressor_node.cc
+@@ -30,6 +30,7 @@
+ #include "third_party/blink/renderer/modules/webaudio/audio_graph_tracer.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_node_input.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_node_output.h"
++#include "third_party/blink/renderer/modules/webaudio/bb_audio_noise.h"
+ #include "third_party/blink/renderer/platform/audio/audio_utilities.h"
+ #include "third_party/blink/renderer/platform/audio/dynamics_compressor.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_messages.h"
+@@ -171,7 +172,10 @@ AudioParam* DynamicsCompressorNode::ratio() const {
+ }
+ 
+ float DynamicsCompressorNode::reduction() const {
+-  return GetDynamicsCompressorHandler().ReductionValue();
++  // BB-BEGIN audio
++  return bb_audio::PerturbValue(
++      GetDynamicsCompressorHandler().ReductionValue());
++  // BB-END
+ }
+ 
+ AudioParam* DynamicsCompressorNode::attack() const {
+diff --git a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+index 3200c4522..8832c0bbf 100644
+--- a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
++++ b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+@@ -39,6 +39,7 @@
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_listener.h"
++#include "third_party/blink/renderer/modules/webaudio/bb_audio_noise.h"
+ #include "third_party/blink/renderer/modules/webaudio/deferred_task_handler.h"
+ #include "third_party/blink/renderer/modules/webaudio/offline_audio_completion_event.h"
+ #include "third_party/blink/renderer/modules/webaudio/offline_audio_destination_handler.h"
+@@ -577,6 +578,13 @@ void OfflineAudioContext::OnChunkRendered() {
+   Member<AudioBuffer> rendered_buffer = pending_render_targets_.front();
+ 
+   CHECK(rendered_buffer);
++  // BB-BEGIN audio
++  // Rendering of this chunk has finished and script cannot reach the buffer
++  // yet: perturb the rendered samples once, here, so that every later read
++  // (getChannelData, copyFromChannel, oncomplete, the promise) sees the same
++  // deterministic values. OnChunkRendered() runs once per render target.
++  bb_audio::PerturbRenderedBuffer(rendered_buffer.Get());
++  // BB-END
+   // Keep the target queued across `Resolve()` so synchronous thenable getters
+   // can enqueue more chunks without starting a duplicate render.
+   resolver->Resolve(rendered_buffer.Get());
+diff --git a/third_party/blink/renderer/modules/webaudio/realtime_analyser.cc b/third_party/blink/renderer/modules/webaudio/realtime_analyser.cc
+index 3a6e46a39..8267bf7a7 100644
+--- a/third_party/blink/renderer/modules/webaudio/realtime_analyser.cc
++++ b/third_party/blink/renderer/modules/webaudio/realtime_analyser.cc
+@@ -33,6 +33,7 @@
+ 
+ #include "base/compiler_specific.h"
+ #include "media/base/audio_bus.h"
++#include "third_party/blink/renderer/modules/webaudio/bb_audio_noise.h"
+ #include "third_party/blink/renderer/platform/audio/audio_bus.h"
+ #include "third_party/blink/renderer/platform/audio/audio_utilities.h"
+ #include "third_party/blink/renderer/platform/audio/vector_math.h"
+@@ -130,6 +131,9 @@ void RealtimeAnalyser::GetFloatFrequencyData(DOMFloat32Array* destination_array,
+       const double db_mag = audio_utilities::LinearToDecibels(linear_value);
+       destination[i] = static_cast<float>(db_mag);
+     }
++    // BB-BEGIN audio
++    bb_audio::PerturbSamples(destination.first(len));
++    // BB-END
+   }
+ }
+ 
+@@ -160,7 +164,10 @@ void RealtimeAnalyser::GetByteFrequencyData(DOMUint8Array* destination_array,
+     base::span<unsigned char> destination = destination_array->AsSpan();
+     for (unsigned i = 0; i < len; ++i) {
+       const float linear_value = magnitude_buffer_[i];
+-      const double db_mag = audio_utilities::LinearToDecibels(linear_value);
++      // BB-BEGIN audio
++      const double db_mag = bb_audio::PerturbValue(
++          static_cast<double>(audio_utilities::LinearToDecibels(linear_value)));
++      // BB-END
+ 
+       // The range m_minDecibels to m_maxDecibels will be scaled to byte values
+       // from 0 to UCHAR_MAX.
+@@ -197,6 +204,9 @@ void RealtimeAnalyser::GetFloatTimeDomainData(
+ 
+       destination[i] = value;
+     }
++    // BB-BEGIN audio
++    bb_audio::PerturbSamples(destination.first(len));
++    // BB-END
+   }
+ }
+ 
+@@ -216,9 +226,11 @@ void RealtimeAnalyser::GetByteTimeDomainData(DOMUint8Array* destination_array) {
+     base::span<unsigned char> destination = destination_array->AsSpan();
+     for (unsigned i = 0; i < len; ++i) {
+       // Buffer access is protected due to modulo operation.
+-      const float value =
++      // BB-BEGIN audio
++      const float value = bb_audio::PerturbValue(
+           input_buffer_[(i + write_index - fft_size + kInputBufferSize) %
+-                        kInputBufferSize];
++                        kInputBufferSize]);
++      // BB-END
+ 
+       // Scale from nominal -1 -> +1 to unsigned byte.
+       const double scaled_value = 128 * (value + 1);
+diff --git a/third_party/blink/renderer/modules/webaudio/script_processor_node.cc b/third_party/blink/renderer/modules/webaudio/script_processor_node.cc
+index dbed167bf..13b3cd000 100644
+--- a/third_party/blink/renderer/modules/webaudio/script_processor_node.cc
++++ b/third_party/blink/renderer/modules/webaudio/script_processor_node.cc
+@@ -42,6 +42,7 @@
+ #include "third_party/blink/renderer/modules/webaudio/audio_node_output.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_processing_event.h"
+ #include "third_party/blink/renderer/modules/webaudio/base_audio_context.h"
++#include "third_party/blink/renderer/modules/webaudio/bb_audio_noise.h"
+ #include "third_party/blink/renderer/modules/webaudio/realtime_audio_destination_handler.h"
+ #include "third_party/blink/renderer/modules/webaudio/realtime_audio_destination_node.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_state.h"
+@@ -312,6 +313,18 @@ void ScriptProcessorNode::DispatchEvent(double playback_time,
+     }
+   }
+ 
++  // BB-BEGIN audio
++  // `external_input_buffer_` is the script-visible copy of the input; it is
++  // only touched on the main thread and was just refilled completely. Perturb
++  // it AFTER the buffer lock is released: the audio thread only try-locks that
++  // lock and outputs silence for a render quantum when it is held, so this
++  // O(buffer size) work must not extend the critical section. Nothing the
++  // audio thread reads (the backing buffers) is modified.
++  if (input_buffers_.at(double_buffer_index).Get()) {
++    bb_audio::PerturbRenderedBuffer(external_input_buffer_.Get());
++  }
++  // BB-END
++
+   external_output_buffer_->Zero();
+ 
+   AudioNode::DispatchEvent(*AudioProcessingEvent::Create(

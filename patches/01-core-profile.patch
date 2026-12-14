@@ -1,0 +1,24 @@
+diff --git a/third_party/blink/common/BUILD.gn b/third_party/blink/common/BUILD.gn
+index debd85e0..03e99806 100644
+--- a/third_party/blink/common/BUILD.gn
++++ b/third_party/blink/common/BUILD.gn
+@@ -137,6 +137,7 @@ source_set("common") {
+     # outside WebKit, add them in public/common instead.
+     "associated_interfaces/associated_interface_provider.cc",
+     "associated_interfaces/associated_interface_registry.cc",
++    "bb/bb_profile.cc",
+     "blob/blob_url.cc",
+     "blob/blob_utils.cc",
+     "bluetooth/web_bluetooth_device_id.cc",
+diff --git a/third_party/blink/public/common/BUILD.gn b/third_party/blink/public/common/BUILD.gn
+index 5fa29cbf..a0ab8834 100644
+--- a/third_party/blink/public/common/BUILD.gn
++++ b/third_party/blink/public/common/BUILD.gn
+@@ -122,6 +122,7 @@ source_set("headers") {
+   sources = [
+     "associated_interfaces/associated_interface_provider.h",
+     "associated_interfaces/associated_interface_registry.h",
++    "bb/bb_profile.h",
+     "blob/blob_url.h",
+     "blob/blob_utils.h",
+     "bluetooth/web_bluetooth_device_id.h",

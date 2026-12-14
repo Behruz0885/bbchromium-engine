@@ -1,0 +1,96 @@
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index cc2315ba4..89e8356af 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -13,6 +13,10 @@ blink_core_sources_html = [
+   "anchor_element_utils.h",
+   "blocking_attribute.cc",
+   "blocking_attribute.h",
++  # BB-BEGIN canvas
++  "canvas/bb_canvas_noise.cc",
++  "canvas/bb_canvas_noise.h",
++  # BB-END canvas
+   "canvas/canvas_async_blob_creator.cc",
+   "canvas/canvas_async_blob_creator.h",
+   "canvas/canvas_context_creation_attributes_core.cc",
+diff --git a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
+index b291decea..33c9ef7c0 100644
+--- a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
++++ b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
+@@ -16,6 +16,9 @@
+ #include "third_party/blink/renderer/core/dom/dom_exception.h"
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/fileapi/blob.h"
++// BB-BEGIN canvas
++#include "third_party/blink/renderer/core/html/canvas/bb_canvas_noise.h"
++// BB-END canvas
+ #include "third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h"
+ #include "third_party/blink/renderer/platform/graphics/image_data_buffer.h"
+ #include "third_party/blink/renderer/platform/graphics/skia/skia_utils.h"
+@@ -177,6 +180,12 @@ CanvasAsyncBlobCreator::CanvasAsyncBlobCreator(
+   // necessary. May return nullptr if GPU context lost or readback buffer
+   // allocation failed.
+   image_ = image->MakeUnaccelerated();
++  // BB-BEGIN canvas
++  // Profile canvas noise: from here on encode a noised private copy (shared by
++  // HTMLCanvasElement.toBlob and OffscreenCanvas.convertToBlob, on the main or
++  // worker thread). Returns `image_` itself when inert; null stays null.
++  image_ = bb_canvas::MaybeNoiseBitmap(std::move(image_));
++  // BB-END canvas
+ 
+   if (image_) {
+     skia_image_ = image_->PaintImageForCurrentFrame().GetSwSkImage();
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+index 09c4ad490..df6c2f713 100644
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -78,6 +78,9 @@
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
+ #include "third_party/blink/renderer/core/geometry/dom_matrix.h"
++// BB-BEGIN canvas
++#include "third_party/blink/renderer/core/html/canvas/bb_canvas_noise.h"
++// BB-END canvas
+ #include "third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_context_creation_attributes_core.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_draw_listener.h"
+@@ -1478,6 +1481,11 @@ String HTMLCanvasElement::ToDataURLInternal(
+       ImageEncoderUtils::ToEncodingMimeType(mime_type);
+ 
+   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
++  // BB-BEGIN canvas
++  // Profile canvas noise: encode a noised private copy of the snapshot; the
++  // canvas bitmap is untouched. Returns `image_bitmap` itself when inert.
++  image_bitmap = bb_canvas::MaybeNoiseBitmap(std::move(image_bitmap));
++  // BB-END canvas
+   if (image_bitmap) {
+     std::unique_ptr<ImageDataBuffer> data_buffer =
+         ImageDataBuffer::Create(image_bitmap);
+diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+index 95fa44621..e133aa41e 100644
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+@@ -74,6 +74,9 @@
+ #include "third_party/blink/renderer/core/dom/events/event.h"
+ #include "third_party/blink/renderer/core/dom/node.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
++// BB-BEGIN canvas
++#include "third_party/blink/renderer/core/html/canvas/bb_canvas_noise.h"
++// BB-END canvas
+ #include "third_party/blink/renderer/core/html/canvas/canvas_font_cache.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h"
+@@ -1517,6 +1520,13 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
+           snapshot->PaintImageForCurrentFrame().GetSkImageInfo().bounds();
+       DCHECK(!bounds.intersect(SkIRect::MakeXYWH(sx, sy, sw, sh)));
+     }
++    // BB-BEGIN canvas
++    // Profile canvas noise: perturb only the private ImageData copy that is
++    // returned to script, keyed on the absolute canvas coordinates (sx, sy).
++    // The canvas bitmap itself is untouched. Inert without a profile.
++    bb_canvas::MaybeNoiseImageData(image_data, sx, sy, snapshot->Size().width(),
++                                   snapshot->Size().height());
++    // BB-END canvas
+   }
+ 
+   return image_data;

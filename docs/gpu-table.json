@@ -1,0 +1,3412 @@
+{
+ "_meta": {
+  "purpose": "Realistic Windows 10/11 GPU identities as seen by Chrome 159 under ANGLE/D3D11, for the Rust profile generator (webgl.* and webgpu.* of the --bb-profile JSON).",
+  "generated": "2026-12-14 (research role)",
+  "status_legend": {
+   "verified": "seen in a primary capture or in a fetched public list/source file (see 'source')",
+   "estimated": "derived, pattern-based or recalled; see 'basis'. Never ship an estimated value as if captured."
+  },
+  "READ_THIS_FIRST": [
+   "On ANGLE/D3D11 most WebGL limits come from the Direct3D feature level and are IDENTICAL across all captured FL11 GPUs (see common_webgl_limits). VERIFIED per-GPU differences (13 third-party Windows captures, https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch): MAX_VERTEX_UNIFORM_VECTORS = 4095 on NVIDIA vs 4096 on Intel/AMD, WebGL2 MAX_VERTEX_UNIFORM_COMPONENTS 16380 vs 16384, WebGL2 MAX_SAMPLES 8 (AMD/NVIDIA, most Intel) or 16 (some Intel driver builds). Other real differences live in the renderer string (adapter name + PCI device id), WebGPU adapter info/limits, the extension list, and the actual rasterisation.",
+   "DEVICE ID FORMAT: ANGLE prints gl::FmtHex(DeviceId) which the captured strings show as '0x' + 8 hex digits, upper-case digits (e.g. 0x0000A721). Source: https://raw.githubusercontent.com/google/angle/main/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp Renderer11::getRendererDescription: '<adapter description> (<hex DeviceId>) Direct3D11 vs_5_0 ps_5_0'; the wrapper 'ANGLE (<vendor>, ..., D3D11)' and 'Google Inc. (<vendor>)' are added elsewhere (not fetched).",
+   "CONTRADICTION WITH ENGINE.md: the sample profile has webgpu.description='Intel(R) UHD Graphics 630'. The only first-hand capture (stock Chrome 159, Intel 0xA721) shows device==='' and description===''. Use '' for both unless a real capture proves otherwise.",
+   "CONSISTENCY WARNING: a spoofed GPU string does not change what the host GPU rasterises. Sites that hash readPixels/canvas output per GPU (or time shaders) can contradict a claimed GPU that differs from the host's GPU class. Prefer profiles whose GPU vendor/class equals the host's real GPU, or accept the residual risk (see DESIGN-INPUT.md section 5).",
+   "OS/driver variance: the adapter name is the driver's DXGI description; the same PCI id can print different names across drivers and OEM builds (e.g. '... Laptop GPU', '... with Max-Q Design', 'Radeon RX 570 Series' vs 'Radeon (TM) RX 470 Graphics' for 0x67DF)."
+  ],
+  "sources": {
+   "public_renderer_list_secondary": "https://checkproxy.org/gpu-list",
+   "pci_ids": "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids",
+   "dawn_architecture_table": "https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json",
+   "angle_d3d11_limits": "https://raw.githubusercontent.com/google/angle/main/src/libANGLE/renderer/d3d/d3d11/renderer11_utils.cpp",
+   "angle_renderer_string": "https://raw.githubusercontent.com/google/angle/main/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp",
+   "local_capture": "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)",
+   "webgl_param_captures_third_party": "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch"
+  }
+ },
+ "common_webgl_limits": {
+  "webgl1": {
+   "MAX_TEXTURE_SIZE": {
+    "value": 16384,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_VIEWPORT_DIMS": {
+    "value": [
+     32767,
+     32767
+    ],
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_CUBE_MAP_TEXTURE_SIZE": {
+    "value": 16384,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_RENDERBUFFER_SIZE": {
+    "value": 16384,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_VERTEX_UNIFORM_VECTORS": {
+    "value": {
+     "Intel": 4096,
+     "AMD": 4096,
+     "NVIDIA": 4095
+    },
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "note": "VENDOR-DEPENDENT: 4096 on all 11 Intel/AMD captures, 4095 on both NVIDIA captures (ANGLE skipVSConstantRegisterZero is on for NVIDIA). Applied to non-captured NVIDIA ids by vendor inference (status of those per-GPU values: estimated)."
+   },
+   "MAX_FRAGMENT_UNIFORM_VECTORS": {
+    "value": 1024,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_VARYING_VECTORS": {
+    "value": 30,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_VERTEX_ATTRIBS": {
+    "value": 16,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "ALIASED_LINE_WIDTH_RANGE": {
+    "value": [
+     1,
+     1
+    ],
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/google/angle/main/src/libANGLE/renderer/d3d/d3d11/renderer11_utils.cpp caps->minAliasedLineWidth=1.0f, maxAliasedLineWidth=1.0f (lines 1161-1162)"
+    ]
+   },
+   "ALIASED_POINT_SIZE_RANGE": {
+    "value": [
+     1,
+     1024
+    ],
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/google/angle/main/src/libANGLE/renderer/d3d/d3d11/renderer11_utils.cpp caps->minAliasedPointSize=1.0f, maxAliasedPointSize=1024.0f (lines 1157-1158)"
+    ]
+   },
+   "MAX_TEXTURE_IMAGE_UNITS": {
+    "value": 16,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_VERTEX_TEXTURE_IMAGE_UNITS": {
+    "value": 16,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_COMBINED_TEXTURE_IMAGE_UNITS": {
+    "value": 32,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_TEXTURE_MAX_ANISOTROPY_EXT": {
+    "value": 16.0,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "SUBPIXEL_BITS": {
+    "value": 4,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   }
+  },
+  "webgl2": {
+   "MAX_3D_TEXTURE_SIZE": {
+    "value": 2048,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_ARRAY_TEXTURE_LAYERS": {
+    "value": 2048,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_DRAW_BUFFERS": {
+    "value": 8,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_COLOR_ATTACHMENTS": {
+    "value": 8,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_SAMPLES": {
+    "value": {
+     "Intel": [
+      8,
+      16
+     ],
+     "AMD": [
+      8
+     ],
+     "NVIDIA": [
+      8
+     ]
+    },
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "note": "Intel shows 8 OR 16 for the SAME renderer string (Iris Xe 0x9A49, 0x46A6, 0xA7A0 each appear with both) => driver-version dependent, both are valid; pick one per profile and keep it fixed. AMD/NVIDIA: 8 in all captures."
+   },
+   "MAX_FRAGMENT_UNIFORM_COMPONENTS": {
+    "value": 4096,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_TEXTURE_LOD_BIAS": {
+    "value": 2.0,
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "n_captures": 13
+   },
+   "MAX_VERTEX_UNIFORM_COMPONENTS": {
+    "value": {
+     "Intel": 16384,
+     "AMD": 16384,
+     "NVIDIA": 16380
+    },
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+    ],
+    "note": "= 4 x MAX_VERTEX_UNIFORM_VECTORS; vendor dependent as above"
+   }
+  }
+ },
+ "unknown_per_gpu_needs_real_capture": [
+  "getSupportedExtensions() list and its ORDER per GPU/driver (35 WebGL1 / 33 WebGL2 on the one first-hand Intel capture)",
+  "WebGPU limits and feature lists for every non-captured GPU (maxBufferSize, maxStorageBufferBindingSize, ...)",
+  "MAX_TEXTURE_MAX_ANISOTROPY_EXT / extension-gated values beyond those in the 13 third-party captures",
+  "Whether MAX_SAMPLES is 8 or 16 on a given Intel driver"
+ ],
+ "gpus": [
+  {
+   "id": "intel-uhd-620-kabylake-r",
+   "class": "Intel UHD / HD (Gen9 laptop)",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0x5917",
+    "pci_ids_name": "Kaby Lake-R GT2 [UHD Graphics 620]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "verified"
+    },
+    "architecture": {
+     "value": "gen-9",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Gen 9' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-uhd-620-whiskey-lake",
+   "class": "Intel UHD / HD (Gen9 laptop)",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0x3EA0",
+    "pci_ids_name": "WhiskeyLake-U GT2 [UHD Graphics 620]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00003EA0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 16
+     },
+     "per_gpu_status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 1,
+     "MAX_SAMPLES_observed": [
+      16
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "verified"
+    },
+    "architecture": {
+     "value": "gen-9",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Gen 9' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-uhd-630-coffeelake",
+   "class": "Intel UHD (Gen9 desktop)",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0x3E92",
+    "pci_ids_name": "CoffeeLake-S GT2 [UHD Graphics 630]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "estimated",
+     "source": [
+      "pattern of the verified UHD 620/610 strings; the exact 630 string was not in the fetched lists; ENGINE.md uses the same string"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "verified"
+    },
+    "architecture": {
+     "value": "gen-9",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Gen 9' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false,
+   "notes": "String estimated; PCI id and architecture verified."
+  },
+  {
+   "id": "intel-uhd-730-raptorlake-s",
+   "class": "Intel UHD (Gen12 desktop)",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0xA782",
+    "pci_ids_name": "Raptor Lake-S UHD Graphics",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) UHD Graphics 730 (0x0000A782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "verified"
+    },
+    "architecture": {
+     "value": "gen-12lp",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Gen 12 LP' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-iris-xe-tigerlake-9a49",
+   "class": "Intel Iris Xe (laptop)",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0x9A49",
+    "pci_ids_name": "11th Gen Core Processor GT2 [Iris Xe Graphics]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 2,
+     "MAX_SAMPLES_observed": [
+      8,
+      16
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "verified"
+    },
+    "architecture": {
+     "value": "gen-12lp",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Gen 12 LP' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-iris-xe-alderlake-p-46a6",
+   "class": "Intel Iris Xe (laptop)",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0x46A6",
+    "pci_ids_name": "Alder Lake-P GT2 [Iris Xe Graphics]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 2,
+     "MAX_SAMPLES_observed": [
+      8,
+      16
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "verified"
+    },
+    "architecture": {
+     "value": "gen-12lp",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Gen 12 LP' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-uhd-raptorlake-p-a721",
+   "class": "Intel UHD (Gen12 laptop, FULL local capture)",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0xA721",
+    "pci_ids_name": "Raptor Lake-P [UHD Graphics]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A721) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "verified"
+    },
+    "architecture": {
+     "value": "gen-12lp",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Gen 12 LP' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": true,
+   "notes": "Only entry with a first-hand WebGL+WebGPU capture: maxTextureDimension2D 16384, maxBufferSize 2147483648, 21 features, 35 WebGL1 / 33 WebGL2 extensions."
+  },
+  {
+   "id": "nvidia-gtx-1050-ti",
+   "class": "NVIDIA Pascal",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x1C82",
+    "pci_ids_name": "GP107 [GeForce GTX 1050 Ti]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1050 Ti (0x00001C82) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "pascal",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Pascal' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-gtx-1650",
+   "class": "NVIDIA Turing (laptop id; desktop TU117 is 0x1F82 - string not verified)",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x1F9D",
+    "pci_ids_name": "TU117M [GeForce GTX 1650 Mobile / Max-Q]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 (0x00001F9D) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "turing",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Turing' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-gtx-1660",
+   "class": "NVIDIA Turing",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x2184",
+    "pci_ids_name": "TU116 [GeForce GTX 1660]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 (0x00002184) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "turing",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Turing' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-gtx-1660-ti",
+   "class": "NVIDIA Turing",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x2182",
+    "pci_ids_name": "TU116 [GeForce GTX 1660 Ti]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Ti (0x00002182) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "turing",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Turing' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-rtx-2060",
+   "class": "NVIDIA Turing",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x1F08",
+    "pci_ids_name": "TU106 [GeForce RTX 2060 Rev. A]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2060 (0x00001F08) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "estimated",
+     "source": [
+      "name pattern of verified RTX 2080 Ti/3060 strings; exact 2060 string not in fetched lists"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "turing",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Turing' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false,
+   "notes": "String estimated; PCI id and architecture verified."
+  },
+  {
+   "id": "nvidia-rtx-3050",
+   "class": "NVIDIA Ampere",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x2507",
+    "pci_ids_name": "GA106 [Geforce RTX 3050]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 (0x00002507) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "ampere",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Ampere' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-rtx-3060",
+   "class": "NVIDIA Ampere",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x2504",
+    "pci_ids_name": "GA106 [GeForce RTX 3060 Lite Hash Rate]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "ampere",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Ampere' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-rtx-4060",
+   "class": "NVIDIA Lovelace",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x2882",
+    "pci_ids_name": "AD107 [GeForce RTX 4060]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "lovelace",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Lovelace' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-rtx-4060-ti",
+   "class": "NVIDIA Lovelace",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x2803",
+    "pci_ids_name": "AD106 [GeForce RTX 4060 Ti]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Ti (0x00002803) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "lovelace",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'Lovelace' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "amd-rx-580",
+   "class": "AMD Polaris",
+   "pci": {
+    "vendor_id": "0x1002",
+    "device_id": "0x67DF",
+    "pci_ids_name": "Ellesmere [Radeon RX 470/480/570/570X/580/580X/590]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (AMD)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (AMD, AMD Radeon RX 580 Series (0x000067DF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "estimated",
+     "source": [
+      "same device id 0x67DF is listed verified as 'Radeon RX 570 Series' and 'Radeon (TM) RX 470 Graphics' in https://checkproxy.org/gpu-list; the driver-chosen name for an RX 580 follows the 'AMD Radeon RX 5x0 Series' pattern but was not seen"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "amd",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "gcn-4",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'GCN 4' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false,
+   "notes": "One PCI id covers RX 470-590: the adapter string is the only discriminator and varies with driver."
+  },
+  {
+   "id": "amd-rx-5700",
+   "class": "AMD RDNA 1",
+   "pci": {
+    "vendor_id": "0x1002",
+    "device_id": "0x731F",
+    "pci_ids_name": "Navi 10 [Radeon RX 5600 OEM/5600 XT / 5700/5700 XT]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (AMD)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (AMD, AMD Radeon RX 5700 (0x0000731F) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "estimated",
+     "source": [
+      "name pattern of verified 'AMD Radeon RX 6600 (0x000073FF)'; the 5700 string was not in the fetched lists (an XT is 'AMD Radeon RX 5700 XT' by the same pattern)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "amd",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "rdna-1",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'RDNA 1' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "amd-rx-6600",
+   "class": "AMD RDNA 2",
+   "pci": {
+    "vendor_id": "0x1002",
+    "device_id": "0x73FF",
+    "pci_ids_name": "Navi 23 [Radeon RX 6600/6600 XT/6600M]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (AMD)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "amd",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "rdna-2",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'RDNA 2' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "amd-vega-8-cezanne",
+   "class": "AMD Vega iGPU (Ryzen 5000 mobile; 'Vega 8' is the marketing name, the browser sees 'AMD Radeon(TM) Graphics')",
+   "pci": {
+    "vendor_id": "0x1002",
+    "device_id": "0x1638",
+    "pci_ids_name": "Cezanne [Radeon Vega Series / Radeon Vega Mobile Series]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (AMD)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 1,
+     "MAX_SAMPLES_observed": [
+      8
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "amd",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "gcn-5",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'GCN 5' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "amd-vega-3-picasso",
+   "class": "AMD Vega iGPU (Ryzen 3000 mobile)",
+   "pci": {
+    "vendor_id": "0x1002",
+    "device_id": "0x15D8",
+    "pci_ids_name": "Picasso/Raven 2 [Radeon Vega Series / Radeon Vega Mobile Series]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (AMD)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (AMD, AMD Radeon(TM) Vega 3 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "amd",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "gcn-5",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'GCN 5' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "amd-radeon-780m",
+   "class": "AMD RDNA 3 iGPU",
+   "pci": {
+    "vendor_id": "0x1002",
+    "device_id": "0x1900",
+    "pci_ids_name": "HawkPoint1 [Radeon 760M / 780M Graphics]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/pciutils/pciids/master/pci.ids"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (AMD)",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11) (Intel pattern)",
+      "https://checkproxy.org/gpu-list (vendor token in ANGLE string)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://checkproxy.org/gpu-list"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "estimated (vendor-class inference from captures)"
+    },
+    "capture_match": null,
+    "MAX_SAMPLES_note": "estimated: 8 is the value in all AMD/NVIDIA captures and in most Intel ones; 16 also occurs on Intel"
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "amd",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "rdna-3",
+     "status": "verified"
+    },
+    "device": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.device === ''"
+     ]
+    },
+    "description": {
+     "value": "",
+     "status": "verified",
+     "source": [
+      "C:/BrowserBest/research/03-fingerprint.md section 6.1 (local capture, stock Chrome 159.0.8154.58, Windows 11): info.description === '' (same code path for every vendor => expected '' for all; ENGINE.md sample with a non-empty description CONTRADICTS this)"
+     ]
+    },
+    "note": "Architecture mapping rule: Dawn gpu_info.json assigns 'RDNA 3' to this PCI id; Chrome prints it lower-case/hyphenated ('Gen 12 LP' -> 'gen-12lp' verified by local capture; other names follow the same js_enum_case rule, reported by third parties incl. web3dsurvey.com). Dawn: https://raw.githubusercontent.com/google/dawn/main/src/dawn/gpu_info.json"
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-rtx-3060-laptop-2560",
+   "class": "captured in fingerprint-chromium dataset",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x2560",
+    "pci_ids_name": "GA106M [GeForce RTX 3060 Mobile / Max-Q]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/../pci.ids (pciutils/pciids)"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002560) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified"
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 1,
+     "MAX_SAMPLES_observed": [
+      8
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "ampere",
+     "status": "verified",
+     "basis": "Dawn gpu_info.json: Ampere"
+    },
+    "device": {
+     "value": "",
+     "status": "verified"
+    },
+    "description": {
+     "value": "",
+     "status": "verified"
+    }
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-iris-xe-raptorlake-a7a0",
+   "class": "captured in fingerprint-chromium dataset",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0xA7A0",
+    "pci_ids_name": "Raptor Lake-P [Iris Xe Graphics]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/../pci.ids (pciutils/pciids)"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified"
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 2,
+     "MAX_SAMPLES_observed": [
+      8,
+      16
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "gen-12lp",
+     "status": "verified",
+     "basis": "Dawn gpu_info.json: Gen 12 LP"
+    },
+    "device": {
+     "value": "",
+     "status": "verified"
+    },
+    "description": {
+     "value": "",
+     "status": "verified"
+    }
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-uhd-cometlake-9b41",
+   "class": "captured in fingerprint-chromium dataset",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0x9B41",
+    "pci_ids_name": "CometLake-U GT2 [UHD Graphics]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/../pci.ids (pciutils/pciids)"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009B41) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified"
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 1,
+     "MAX_SAMPLES_observed": [
+      16
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 16
+     },
+     "per_gpu_status": "verified"
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "gen-9",
+     "status": "verified",
+     "basis": "Dawn gpu_info.json: Gen 9"
+    },
+    "device": {
+     "value": "",
+     "status": "verified"
+    },
+    "description": {
+     "value": "",
+     "status": "verified"
+    }
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-arc-meteorlake-7d55",
+   "class": "captured in fingerprint-chromium dataset",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0x7D55",
+    "pci_ids_name": "Meteor Lake-P [Intel Arc Graphics]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/../pci.ids (pciutils/pciids)"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified"
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 1,
+     "MAX_SAMPLES_observed": [
+      8
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "xe-lpg",
+     "status": "estimated",
+     "basis": "Dawn gpu_info.json assigns 'Xe LPG'; Chrome's lower-case/hyphen rule (third-party reports: xe-2lpg, xe-3lpg) suggests 'xe-lpg' but this exact string was never observed"
+    },
+    "device": {
+     "value": "",
+     "status": "verified"
+    },
+    "description": {
+     "value": "",
+     "status": "verified"
+    }
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "nvidia-rtx-4060-laptop-28e0",
+   "class": "captured in fingerprint-chromium dataset",
+   "pci": {
+    "vendor_id": "0x10DE",
+    "device_id": "0x28E0",
+    "pci_ids_name": "AD107M [GeForce RTX 4060 Max-Q / Mobile]",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/../pci.ids (pciutils/pciids)"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (NVIDIA)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified"
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 1,
+     "MAX_SAMPLES_observed": [
+      8
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4095,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16380,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "nvidia",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "lovelace",
+     "status": "verified",
+     "basis": "Dawn gpu_info.json: Lovelace"
+    },
+    "device": {
+     "value": "",
+     "status": "verified"
+    },
+    "description": {
+     "value": "",
+     "status": "verified"
+    }
+   },
+   "captured_reference": false
+  },
+  {
+   "id": "intel-uhd-raptorlake-a78b",
+   "class": "captured in fingerprint-chromium dataset",
+   "pci": {
+    "vendor_id": "0x8086",
+    "device_id": "0xA78B",
+    "pci_ids_name": "Raptor Lake-S UHD Graphics",
+    "status": "verified",
+    "source": [
+     "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/../pci.ids (pciutils/pciids)"
+    ]
+   },
+   "webgl": {
+    "unmasked_vendor": {
+     "value": "Google Inc. (Intel)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "unmasked_renderer": {
+     "value": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A78B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+     "status": "verified",
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "masked_vendor": {
+     "value": "WebKit",
+     "status": "verified"
+    },
+    "masked_renderer": {
+     "value": "WebKit WebGL",
+     "status": "verified"
+    },
+    "capture_match": {
+     "status": "verified",
+     "captures": 1,
+     "MAX_SAMPLES_observed": [
+      8
+     ],
+     "source": [
+      "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+     ]
+    },
+    "params": {
+     "ref": "common_webgl_limits",
+     "flat_for_bb_profile": {
+      "MAX_TEXTURE_SIZE": 16384,
+      "MAX_VIEWPORT_DIMS": [
+       32767,
+       32767
+      ],
+      "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+      "MAX_RENDERBUFFER_SIZE": 16384,
+      "MAX_VERTEX_UNIFORM_VECTORS": 4096,
+      "MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+      "MAX_VARYING_VECTORS": 30,
+      "MAX_VERTEX_ATTRIBS": 16,
+      "ALIASED_LINE_WIDTH_RANGE": [
+       1,
+       1
+      ],
+      "ALIASED_POINT_SIZE_RANGE": [
+       1,
+       1024
+      ],
+      "MAX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+      "MAX_COMBINED_TEXTURE_IMAGE_UNITS": 32,
+      "MAX_TEXTURE_MAX_ANISOTROPY_EXT": 16.0,
+      "SUBPIXEL_BITS": 4,
+      "MAX_3D_TEXTURE_SIZE": 2048,
+      "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+      "MAX_DRAW_BUFFERS": 8,
+      "MAX_COLOR_ATTACHMENTS": 8,
+      "MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+      "MAX_TEXTURE_LOD_BIAS": 2.0,
+      "MAX_VERTEX_UNIFORM_COMPONENTS": 16384,
+      "MAX_SAMPLES": 8
+     },
+     "per_gpu_status": "verified"
+    }
+   },
+   "webgpu": {
+    "vendor": {
+     "value": "intel",
+     "status": "estimated"
+    },
+    "architecture": {
+     "value": "gen-12lp",
+     "status": "verified",
+     "basis": "Dawn gpu_info.json: Gen 12 LP"
+    },
+    "device": {
+     "value": "",
+     "status": "verified"
+    },
+    "description": {
+     "value": "",
+     "status": "verified"
+    }
+   },
+   "captured_reference": false
+  }
+ ],
+ "shader_precision_formats": {
+  "status": "verified",
+  "source": [
+   "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+  ],
+  "identical_across_all_13_captures": true,
+  "rows": [
+   {
+    "shader": "VERTEX",
+    "type": "LOW_FLOAT",
+    "rangeMin": 127,
+    "rangeMax": 127,
+    "precision": 23
+   },
+   {
+    "shader": "VERTEX",
+    "type": "MEDIUM_FLOAT",
+    "rangeMin": 127,
+    "rangeMax": 127,
+    "precision": 23
+   },
+   {
+    "shader": "VERTEX",
+    "type": "HIGH_FLOAT",
+    "rangeMin": 127,
+    "rangeMax": 127,
+    "precision": 23
+   },
+   {
+    "shader": "VERTEX",
+    "type": "HIGH_INT",
+    "rangeMin": 31,
+    "rangeMax": 30,
+    "precision": 0
+   },
+   {
+    "shader": "FRAGMENT",
+    "type": "LOW_FLOAT",
+    "rangeMin": 127,
+    "rangeMax": 127,
+    "precision": 23
+   },
+   {
+    "shader": "FRAGMENT",
+    "type": "MEDIUM_FLOAT",
+    "rangeMin": 127,
+    "rangeMax": 127,
+    "precision": 23
+   },
+   {
+    "shader": "FRAGMENT",
+    "type": "HIGH_FLOAT",
+    "rangeMin": 127,
+    "rangeMax": 127,
+    "precision": 23
+   },
+   {
+    "shader": "FRAGMENT",
+    "type": "HIGH_INT",
+    "rangeMin": 31,
+    "rangeMax": 30,
+    "precision": 0
+   }
+  ]
+ },
+ "webgl_string_constants": {
+  "status": "verified",
+  "source": [
+   "https://raw.githubusercontent.com/adryfish/fingerprint-chromium/148.0.7778.215/patches/extra/fingerprint/011-gpu-info.patch (kWinN_gl1/gl2 tables in components/ungoogled/webgl_config_data.h: 13 Windows captures; third-party data, BSD-3 repo; NOT independently re-captured)"
+  ],
+  "VERSION_webgl1": "WebGL 1.0 (OpenGL ES 2.0 Chromium)",
+  "SHADING_LANGUAGE_VERSION_webgl1": "WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0 Chromium)"
+ }
+}

@@ -1,0 +1,4 @@
+/chromium/
+/dist/
+*.log
+/_*

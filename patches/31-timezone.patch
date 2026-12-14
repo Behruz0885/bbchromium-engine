@@ -1,0 +1,139 @@
+diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
+index 4be41b37a..bcb3304cd 100644
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -64,6 +64,9 @@
+ #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink-forward.h"
+ #include "services/network/public/mojom/trust_tokens.mojom-blink.h"
+ #include "services/network/public/mojom/web_sandbox_flags.mojom-blink.h"
++// BB-BEGIN timezone
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/permissions_policy/document_policy_features.h"
+ #include "third_party/blink/public/common/thread_safe_browser_interface_broker_proxy.h"
+@@ -419,6 +422,9 @@
+ #include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "third_party/blink/renderer/platform/widget/frame_widget.h"
+ #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
++// BB-BEGIN timezone
++#include "third_party/blink/renderer/platform/wtf/date_math.h"
++// BB-END
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/hash_functions.h"
+ #include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
+@@ -7229,6 +7235,15 @@ String Document::lastModified() const {
+   base::Time time = lastModifiedTime().value_or(base::Time::Now());
+   base::Time::Exploded exploded;
+   time.LocalExplode(&exploded);
++  // BB-BEGIN timezone
++  // LocalExplode() reads the OS zone, which would contradict `Date` and `Intl`
++  // (ICU default zone, pinned by TimeZoneController). With a profile zone the
++  // wall clock is taken from the ICU default zone instead.
++  if (const bb::Profile* bb_profile = bb::GetProfile();
++      bb_profile && bb_profile->timezone) {
++    (base::Time::UnixEpoch() + ConvertToLocalTime(time)).UTCExplode(&exploded);
++  }
++  // BB-END
+   return String(base::StringPrintf(
+       "%02d/%02d/%04d %02d:%02d:%02d", exploded.month, exploded.day_of_month,
+       exploded.year, exploded.hour, exploded.minute, exploded.second));
+diff --git a/third_party/blink/renderer/core/timezone/timezone_controller.cc b/third_party/blink/renderer/core/timezone/timezone_controller.cc
+index 270c78bfd..817ba67e1 100644
+--- a/third_party/blink/renderer/core/timezone/timezone_controller.cc
++++ b/third_party/blink/renderer/core/timezone/timezone_controller.cc
+@@ -8,6 +8,9 @@
+ #include "base/feature_list.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "mojo/public/cpp/bindings/remote.h"
++// BB-BEGIN timezone
++#include "third_party/blink/public/common/bb/bb_profile.h"
++// BB-END
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/switches.h"
+ #include "third_party/blink/public/common/thread_safe_browser_interface_broker_proxy.h"
+@@ -68,6 +71,49 @@ String GetCurrentTimezoneId() {
+   return GetTimezoneId(*timezone.get());
+ }
+ 
++// BB-BEGIN timezone
++// Returns the time zone id of the BrowserBest profile of this process, or a
++// null String when there is no profile, no `timezone` key, or ICU does not
++// know the id as a system (IANA) zone: unknown ids and custom "GMT+hh:mm"
++// ids are ignored, so the host zone stays in effect (every BB hook is inert).
++String BbProfileTimezoneId() {
++  const bb::Profile* profile = bb::GetProfile();
++  if (!profile || !profile->timezone || profile->timezone->empty()) {
++    return String();
++  }
++  const String timezone_id = String::FromUtf8(*profile->timezone);
++  if (timezone_id.empty()) {
++    return String();
++  }
++  icu::UnicodeString canonical_id;
++  UBool is_system_id = false;
++  UErrorCode status = U_ZERO_ERROR;
++  icu::TimeZone::getCanonicalID(
++      icu::UnicodeString(timezone_id.Ascii().data(), -1, US_INV), canonical_id,
++      is_system_id, status);
++  if (U_FAILURE(status) || !is_system_id) {
++    return String();
++  }
++  return timezone_id;
++}
++
++// Makes the profile zone the ICU default WITHOUT notifying V8. Only valid
++// while no isolate has cached a zone yet, i.e. from the TimeZoneController
++// constructor (CoreInitializer::Initialize, before the first frame exists).
++void BbPinIcuDefaultTimezone() {
++  const String timezone_id = BbProfileTimezoneId();
++  if (timezone_id.IsNull()) {
++    return;
++  }
++  std::unique_ptr<icu::TimeZone> timezone(icu::TimeZone::createTimeZone(
++      icu::UnicodeString(timezone_id.Ascii().data(), -1, US_INV)));
++  if (!timezone || *timezone == icu::TimeZone::getUnknown()) {
++    return;
++  }
++  icu::TimeZone::adoptDefault(timezone.release());
++}
++// BB-END
++
+ void DispatchTimeZoneChangeEventToFrames() {
+   if (!RuntimeEnabledFeatures::TimeZoneChangeEventEnabled())
+     return;
+@@ -99,6 +145,11 @@ TimeZoneController::TimeZoneController() {
+   if (!base::FeatureList::IsEnabled(kLazyBlinkTimezoneInit)) {
+     host_timezone_id_ = GetCurrentTimezoneId();
+   }
++  // BB-BEGIN timezone
++  // Pin the profile zone before the first script can run. The host zone only
++  // arrives later and asynchronously (TimeZoneMonitor::AddClient in Init()).
++  BbPinIcuDefaultTimezone();
++  // BB-END
+ }
+ 
+ TimeZoneController::~TimeZoneController() = default;
+@@ -225,8 +276,21 @@ void TimeZoneController::ChangeTimeZoneOverride(const String& timezone_id) {
+ 
+ bool TimeZoneController::SetIcuTimeZoneAndNotifyV8(const String& timezone_id) {
+   DCHECK(!timezone_id.empty());
++  // BB-BEGIN timezone
++  // Single funnel of every zone change (host TimeZoneMonitor updates, DevTools
++  // overrides). With a valid profile zone the requested zone is replaced by the
++  // profile zone, so nothing can undo the pin done in the constructor.
++  const String bb_timezone_id = BbProfileTimezoneId();
++  if (!bb_timezone_id.IsNull() && GetCurrentTimezoneId() == bb_timezone_id) {
++    // Already the ICU default: nothing for V8 or the page to re-read, and no
++    // spurious `timezonechange` event when the host zone changes.
++    return true;
++  }
++  const String& effective_timezone_id =
++      bb_timezone_id.IsNull() ? timezone_id : bb_timezone_id;
++  // BB-END
+   std::unique_ptr<icu::TimeZone> timezone(icu::TimeZone::createTimeZone(
+-      icu::UnicodeString(timezone_id.Ascii().data(), -1, US_INV)));
++      icu::UnicodeString(effective_timezone_id.Ascii().data(), -1, US_INV)));
+   CHECK(timezone);
+ 
+   if (*timezone == icu::TimeZone::getUnknown()) {

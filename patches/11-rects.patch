@@ -1,0 +1,125 @@
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index 04d1cb135..89b245868 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -191,6 +191,9 @@
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/frame/visual_viewport.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
++// BB-BEGIN rects
++#include "third_party/blink/renderer/core/geometry/bb_geometry_noise.h"
++// BB-END rects
+ #include "third_party/blink/renderer/core/geometry/dom_point.h"
+ #include "third_party/blink/renderer/core/geometry/dom_quad.h"
+ #include "third_party/blink/renderer/core/geometry/dom_rect.h"
+@@ -3492,7 +3495,12 @@ DOMRectList* Element::getClientRects() {
+     GetDocument().AdjustRectForScrollAndAbsoluteZoom(rect,
+                                                      *element_layout_object);
+   }
+-  return MakeGarbageCollected<DOMRectList>(rects);
++  // BB-BEGIN rects
++  // Profile rect noise on the script-visible result only (after layout).
++  DOMRectList* bb_rect_list = MakeGarbageCollected<DOMRectList>(rects);
++  bb_geometry::ApplyRectNoise(bb_rect_list);
++  return bb_rect_list;
++  // BB-END rects
+ }
+ 
+ HeapVector<Member<DOMQuad>> Element::getBoxQuads(
+@@ -3588,7 +3596,13 @@ DOMRect* Element::GetBoundingClientRectForBinding() {
+   // TODO(crbug.com/1499981): This should be removed once synchronized scrolling
+   // impact is understood.
+   SyncScrollAttemptHeuristic::DidAccessScrollOffset();
+-  return GetBoundingClientRect();
++  // BB-BEGIN rects
++  // The binding entry point only: internal callers of GetBoundingClientRect()
++  // keep the exact value. Profile rect noise is applied after layout.
++  DOMRect* bb_rect = GetBoundingClientRect();
++  bb_geometry::ApplyRectNoise(bb_rect);
++  return bb_rect;
++  // BB-END rects
+ }
+ 
+ ContainerQueryList* Element::matchContainer(const String& query,
+diff --git a/third_party/blink/renderer/core/dom/range.cc b/third_party/blink/renderer/core/dom/range.cc
+index 4b6baabc2..94c99ce94 100644
+--- a/third_party/blink/renderer/core/dom/range.cc
++++ b/third_party/blink/renderer/core/dom/range.cc
+@@ -52,6 +52,9 @@
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
++// BB-BEGIN rects
++#include "third_party/blink/renderer/core/geometry/bb_geometry_noise.h"
++// BB-END rects
+ #include "third_party/blink/renderer/core/geometry/dom_rect.h"
+ #include "third_party/blink/renderer/core/geometry/dom_rect_list.h"
+ #include "third_party/blink/renderer/core/highlight/highlight_registry.h"
+@@ -1668,14 +1671,23 @@ DOMRectList* Range::getClientRects() const {
+   Vector<gfx::QuadF> quads;
+   GetBorderAndTextQuads(quads);
+ 
+-  return MakeGarbageCollected<DOMRectList>(quads);
++  // BB-BEGIN rects
++  // Profile rect noise on the script-visible result only (after layout).
++  DOMRectList* bb_rect_list = MakeGarbageCollected<DOMRectList>(quads);
++  bb_geometry::ApplyRectNoise(bb_rect_list);
++  return bb_rect_list;
++  // BB-END rects
+ }
+ 
+ DOMRect* Range::getBoundingClientRect() const {
+   // TODO(crbug.com/1499981): This should be removed once synchronized scrolling
+   // impact is understood.
+   SyncScrollAttemptHeuristic::DidAccessScrollOffset();
+-  return DOMRect::FromRectF(BoundingRect());
++  // BB-BEGIN rects
++  DOMRect* bb_rect = DOMRect::FromRectF(BoundingRect());
++  bb_geometry::ApplyRectNoise(bb_rect);
++  return bb_rect;
++  // BB-END rects
+ }
+ 
+ // TODO(editing-dev): We should make
+diff --git a/third_party/blink/renderer/core/geometry/build.gni b/third_party/blink/renderer/core/geometry/build.gni
+index a025f502b..8fede2a83 100644
+--- a/third_party/blink/renderer/core/geometry/build.gni
++++ b/third_party/blink/renderer/core/geometry/build.gni
+@@ -3,6 +3,10 @@
+ # found in the LICENSE file.
+ 
+ blink_core_sources_geometry = [
++  # BB-BEGIN rects
++  "bb_geometry_noise.cc",
++  "bb_geometry_noise.h",
++  # BB-END rects
+   "dom_matrix.cc",
+   "dom_matrix.h",
+   "dom_matrix_read_only.cc",
+diff --git a/third_party/blink/renderer/core/html/canvas/text_metrics.cc b/third_party/blink/renderer/core/html/canvas/text_metrics.cc
+index 83a423242..5927df5f5 100644
+--- a/third_party/blink/renderer/core/html/canvas/text_metrics.cc
++++ b/third_party/blink/renderer/core/html/canvas/text_metrics.cc
+@@ -7,6 +7,9 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_canvas_text_align.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_canvas_text_baseline.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_text_cluster_options.h"
++// BB-BEGIN rects
++#include "third_party/blink/renderer/core/geometry/bb_geometry_noise.h"
++// BB-END rects
+ #include "third_party/blink/renderer/core/geometry/dom_rect_read_only.h"
+ #include "third_party/blink/renderer/core/html/canvas/text_cluster.h"
+ #include "third_party/blink/renderer/platform/fonts/font.h"
+@@ -68,6 +71,12 @@ void TextMetrics::Trace(Visitor* visitor) const {
+ TextMetrics::TextMetrics(ShapedText& shaped_text)
+     : baselines_(Baselines::Create()), shaped_text_(&shaped_text) {
+   InitFromShapedText();
++  // BB-BEGIN rects
++  // Profile text-metrics noise on the value returned to script only: `width_`
++  // is not used by any layout, shaping or cluster computation (those read
++  // `shaped_text_`). An empty text keeps width exactly 0.
++  width_ = bb_geometry::ApplyTextWidthNoise(width_);
++  // BB-END rects
+ }
+ 
+ TextMetrics::TextMetrics(ShapedText& shaped_text,

@@ -1,0 +1,168 @@
+# Probe of the hosted Windows runners - run this BEFORE the multi-hour build.
+#
+# It answers the questions that decide whether the staged hosted build can work at all, in a few minutes and
+# without compiling anything:
+#   1. which runner labels resolve, how many cores / how much RAM, which drives exist, their file system and free space
+#      (the build needs ~120 GB free on the drive that holds the tree; ReFS is rejected by the preflight),
+#   2. which Visual Studio / Windows SDK / python / git / 7-Zip / pwsh the image carries,
+#   3. whether chromium.googlesource.com, CIPD and the GCS buckets are reachable,
+#   4. whether a multi-GB artifact can be uploaded in one job and downloaded + verified in the next
+#      (the state hand-off between build stages depends on exactly this), with timings.
+#
+# Every key fact is also written as a ::notice:: annotation, so it can be read from the public check-run API
+# without being signed in. Needs no secrets; permissions: contents: read; no checkout (nothing from the repo is used).
+# It runs on every push that changes this file and on demand.
+name: probe-runner
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/probe.yml']
+  workflow_dispatch:
+    inputs:
+      artifact_runner:
+        description: Runner label for the artifact hand-off test
+        type: string
+        required: true
+        default: windows-2022
+      artifact_gb:
+        description: Size of the test artifact in GB (the build state is tens of GB; start small)
+        type: number
+        required: true
+        default: 3
+
+permissions:
+  contents: read
+
+jobs:
+  env-report:
+    name: env (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-2025, windows-2025-vs2026]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Machine, drives, toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Note([string]$title, [string]$msg) { Write-Host "::notice title=$title::$msg"; Write-Host "$title = $msg" }
+          $label = '${{ matrix.runner }}'
+          Note "$label image" "$env:ImageOS $env:ImageVersion"
+          $cs = Get-CimInstance Win32_ComputerSystem
+          Note "$label cpu-ram" ("{0} logical CPUs, {1} GB RAM" -f $env:NUMBER_OF_PROCESSORS, [math]::Round($cs.TotalPhysicalMemory / 1GB, 1))
+          foreach ($v in (Get-Volume | Where-Object { $_.DriveLetter })) {
+            Note "$label drive $($v.DriveLetter)" ("{0}, size {1} GB, free {2} GB" -f $v.FileSystemType, [math]::Round($v.Size / 1GB, 1), [math]::Round($v.SizeRemaining / 1GB, 1))
+          }
+          $long = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled
+          Note "$label long-paths" "LongPathsEnabled=$long"
+
+          $vw = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (Test-Path $vw) {
+            $vs = & $vw -all -prerelease -products '*' -format json | ConvertFrom-Json
+            foreach ($i in $vs) { Note "$label VS" ("{0} {1} at {2}" -f $i.displayName, $i.installationVersion, $i.installationPath) }
+            $atl = & $vw -all -prerelease -products '*' -requires Microsoft.VisualStudio.Component.VC.ATLMFC -property installationPath
+            Note "$label VS-ATLMFC" ("installs with ATL/MFC: {0}" -f (($atl | Out-String).Trim() -replace "\r?\n", ' | '))
+          } else {
+            Note "$label VS" 'vswhere.exe not found'
+          }
+          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Include'
+          $sdks = if (Test-Path $kits) { (Get-ChildItem $kits -Directory | ForEach-Object { $_.Name }) -join ', ' } else { 'none' }
+          Note "$label Windows-SDK" $sdks
+          $dbg = Test-Path (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Debuggers\x64\dbghelp.dll')
+          Note "$label SDK-Debugging-Tools" "present=$dbg"
+
+          foreach ($t in 'git', 'python', 'py', '7z', 'pwsh', 'powershell') {
+            $c = Get-Command $t -ErrorAction SilentlyContinue | Select-Object -First 1
+            Note "$label tool $t" $(if ($c) { $c.Source } else { 'MISSING' })
+          }
+          Note "$label git" ((git --version) + '; system autocrlf=' + (git config --system --get core.autocrlf) + '; global autocrlf=' + (git config --global --get core.autocrlf))
+          Note "$label python" (& python --version 2>&1 | Out-String).Trim()
+
+          $urls = @(
+            'https://chromium.googlesource.com/chromium/src/+refs',
+            'https://chrome-infra-packages.appspot.com/',
+            'https://storage.googleapis.com/chromium-browser-clang/',
+            'https://download.microsoft.com/download/38ab8f6d-3676-4860-ae84-3361308b9d7f/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe'
+          )
+          foreach ($u in $urls) {
+            try {
+              $r = Invoke-WebRequest -Uri $u -Method Head -TimeoutSec 40 -UseBasicParsing -MaximumRedirection 5 -SkipHttpErrorCheck
+              Note "$label net" ("{0} -> HTTP {1}" -f $u, [int]$r.StatusCode)
+            } catch {
+              Note "$label net" ("{0} -> FAILED {1}" -f $u, $_.Exception.Message)
+            }
+          }
+
+  artifact-up:
+    name: artifact upload (${{ inputs.artifact_runner || 'windows-2022' }})
+    runs-on: ${{ inputs.artifact_runner || 'windows-2022' }}
+    timeout-minutes: 120
+    outputs:
+      sha256: ${{ steps.make.outputs.sha256 }}
+      gb: ${{ steps.make.outputs.gb }}
+    steps:
+      - name: Create an incompressible test file
+        id: make
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $gb = [double]('${{ inputs.artifact_gb || 3 }}')
+          $dir = Join-Path $env:RUNNER_TEMP 'probe'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $path = Join-Path $dir 'state.bin'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+          $buf = New-Object byte[] (16MB)
+          $fs = [IO.File]::Create($path)
+          $total = [int64]($gb * 1GB)
+          $written = [int64]0
+          while ($written -lt $total) {
+            $rng.GetBytes($buf)
+            $n = [int][math]::Min($buf.Length, $total - $written)
+            $fs.Write($buf, 0, $n)
+            $written += $n
+          }
+          $fs.Dispose()
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
+          "sha256=$hash" | Out-File -Append -Encoding ascii $env:GITHUB_OUTPUT
+          "gb=$gb" | Out-File -Append -Encoding ascii $env:GITHUB_OUTPUT
+          Write-Host "::notice title=artifact make::$gb GB created+hashed in $([int]$sw.Elapsed.TotalSeconds) s, sha256=$hash"
+          "path=$path" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+      - name: Upload (compression off, 1 day)
+        id: up
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-state
+          path: ${{ runner.temp }}/probe/state.bin
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - name: Report upload
+        shell: pwsh
+        run: Write-Host "::notice title=artifact upload::done, id=${{ steps.up.outputs.artifact-id }}, digest=${{ steps.up.outputs.artifact-digest }}"
+
+  artifact-down:
+    name: artifact download + verify
+    needs: artifact-up
+    runs-on: ${{ inputs.artifact_runner || 'windows-2022' }}
+    timeout-minutes: 120
+    steps:
+      - name: Download
+        id: dl
+        uses: actions/download-artifact@v8
+        with:
+          name: probe-state
+          path: ${{ runner.temp }}/restored
+      - name: Verify
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Join-Path $env:RUNNER_TEMP 'restored\state.bin'
+          $size = (Get-Item -LiteralPath $p).Length
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash
+          $want = '${{ needs.artifact-up.outputs.sha256 }}'
+          if ($hash -ne $want) { Write-Host "::error title=artifact verify::hash mismatch got $hash want $want"; exit 1 }
+          Write-Host "::notice title=artifact verify::OK $([math]::Round($size / 1GB, 2)) GB round-tripped, sha256 matches"

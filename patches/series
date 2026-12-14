@@ -1,0 +1,13 @@
+01-core-profile.patch
+02-switch-forwarding.patch
+03-ua-headers.patch
+04-navigator.patch
+10-canvas.patch
+11-rects.patch
+20-webgl.patch
+21-webgpu.patch
+22-audio.patch
+30-screen.patch
+31-timezone.patch
+32-fonts.patch
+33-media.patch

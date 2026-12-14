@@ -1,0 +1,185 @@
+# BrowserBest Chromium (bbchromium) - staged Windows x64 build of a patched Chromium.
+#
+# Why stages: a hosted job is limited to 6 h (GitHub docs, "Actions limits") and a from-scratch Chromium build on a
+# 4 vCPU runner takes many hours. Each stage builds until its time box ends, uploads the whole tree as an artifact,
+# and the next stage resumes (same idea as ungoogled-chromium-windows' reusable-build.yml: 16 chained jobs, 4.5 h each).
+# On a big self-hosted runner pass stage_limit_minutes=1440 and the build finishes in stage 1.
+#
+# Secrets needed: NONE. Token permissions: contents: read for the build; the final job additionally uses
+# actions: write (GITHUB_TOKEN) only to delete the intermediate bb-state-* artifacts.
+# Output: ONE artifact "bbchromium-win-x64" = the zip from scripts/package.ps1 -NoWidevine (no Widevine CDM, verified
+# inside package.ps1). The state artifacts (sources + objects, no Widevine) are deleted at the end and expire after 2 days.
+#
+# LEGAL: with proprietary_codecs=true the zip contains H.264/AAC decoders (ffmpeg_branding="Chrome"). In a PUBLIC
+# repository every logged-in GitHub user can download the artifact = distribution. Use a private repo, or run with
+# proprietary_codecs=false. See docs/BUILD.md section 9.
+#
+# Authoring status: YAML structure and job graph were checked offline; this workflow has never been executed.
+# Review 2 (2026-12-14): action majors checked against the GitHub API (checkout v7, upload-artifact v7, download-artifact v8 exist);
+# the default runner label windows-2025-vs2026 exists (actions/runner-images README, VS 2026 18.12 image) but is in deprecation
+# since 2026-12-01 (runner-images issue #15373) - see the comment in build-stage.yml before relying on it.
+name: build-engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      chromium_tag:
+        description: Chromium release tag (patches in this repo were written for 159.0.8154.59)
+        type: string
+        required: true
+        default: 159.0.8154.59
+      runner:
+        description: 'runs-on label (windows-2025-vs2026 = VS 2026 but deprecated since 2026-12-01; windows-2022 = VS 2022; a larger-runner name) or a JSON array for self-hosted'
+        type: string
+        required: true
+        default: windows-2025-vs2026
+      stage_limit_minutes:
+        description: Per-stage job timeout in minutes (hosted maximum 360; use 1440 on a self-hosted runner)
+        type: number
+        required: true
+        default: 355
+      proprietary_codecs:
+        description: Build H.264/AAC (proprietary_codecs=true). Default OFF because the artifacts of a public repo are downloadable by everyone (see the LEGAL note in the file header).
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-engine-${{ inputs.chromium_tag }}
+  cancel-in-progress: false
+
+jobs:
+  stage-1:
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 1
+      resume: false
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  stage-2:
+    needs: stage-1
+    if: ${{ needs.stage-1.outputs.finished != 'true' }}
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 2
+      resume: true
+      restore_artifact: bb-state-1
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  stage-3:
+    needs: stage-2
+    if: ${{ needs.stage-2.outputs.finished != 'true' }}
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 3
+      resume: true
+      restore_artifact: bb-state-2
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  stage-4:
+    needs: stage-3
+    if: ${{ needs.stage-3.outputs.finished != 'true' }}
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 4
+      resume: true
+      restore_artifact: bb-state-3
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  stage-5:
+    needs: stage-4
+    if: ${{ needs.stage-4.outputs.finished != 'true' }}
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 5
+      resume: true
+      restore_artifact: bb-state-4
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  stage-6:
+    needs: stage-5
+    if: ${{ needs.stage-5.outputs.finished != 'true' }}
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 6
+      resume: true
+      restore_artifact: bb-state-5
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  stage-7:
+    needs: stage-6
+    if: ${{ needs.stage-6.outputs.finished != 'true' }}
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 7
+      resume: true
+      restore_artifact: bb-state-6
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  stage-8:
+    needs: stage-7
+    if: ${{ needs.stage-7.outputs.finished != 'true' }}
+    uses: ./.github/workflows/build-stage.yml
+    with:
+      stage: 8
+      resume: true
+      restore_artifact: bb-state-7
+      chromium_tag: ${{ inputs.chromium_tag }}
+      runner: ${{ inputs.runner }}
+      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
+      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+
+  finish:
+    name: finish (verify + clean up)
+    if: ${{ always() }}
+    needs: [stage-1, stage-2, stage-3, stage-4, stage-5, stage-6, stage-7, stage-8]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Require that one stage finished the build
+        env:
+          FINISHED: ${{ contains(needs.*.outputs.finished, 'true') }}
+        run: |
+          if [ "$FINISHED" != "true" ]; then
+            echo "::error::No stage finished the build within 8 stages. Re-run with a larger runner or a longer stage_limit_minutes (self-hosted), see docs/BUILD.md."
+            exit 1
+          fi
+          echo "Build finished; artifact bbchromium-win-x64 holds the zip."
+
+      - name: Delete intermediate state artifacts
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=$(gh api --paginate "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+                --jq '.artifacts[] | select(.name | startswith("bb-state")) | .id')
+          for id in $ids; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true
+          done

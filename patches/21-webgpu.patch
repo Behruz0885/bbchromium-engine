@@ -1,0 +1,46 @@
+diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
+index 5d35a355c..c5f86587a 100644
+--- a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
++++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
+@@ -4,7 +4,10 @@
+ 
+ #include "third_party/blink/renderer/modules/webgpu/gpu_adapter.h"
+ 
++#include <string_view>
++
+ #include "services/metrics/public/cpp/ukm_builders.h"
++#include "third_party/blink/public/common/bb/bb_profile.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_object_builder.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_gpu_device_descriptor.h"
+@@ -104,6 +107,30 @@ GPUAdapter::GPUAdapter(
+   }
+   description_ = String::FromUtf8(info.device);
+   driver_ = String::FromUtf8(info.description);
++  // BB-BEGIN webgpu
++  // Identity of this browser profile. vendor_/architecture_/device_/
++  // description_ only feed CreateAdapterInfoForAdapter(), which builds both
++  // GPUAdapter.info and GPUDevice.adapterInfo, so one override here keeps every
++  // JS-visible copy identical (window and worker). As in stock Chromium,
++  // `device` and `description` stay empty for script unless WebGPU developer
++  // features are enabled.
++  if (const bb::Profile* bb_profile = bb::GetProfile();
++      bb_profile && bb_profile->webgpu.has_value()) {
++    const bb::WebGpuProfile& bb_gpu = *bb_profile->webgpu;
++    if (bb_gpu.vendor.has_value()) {
++      vendor_ = String::FromUtf8(std::string_view(*bb_gpu.vendor));
++    }
++    if (bb_gpu.architecture.has_value()) {
++      architecture_ = String::FromUtf8(std::string_view(*bb_gpu.architecture));
++    }
++    if (bb_gpu.device.has_value()) {
++      device_ = String::FromUtf8(std::string_view(*bb_gpu.device));
++    }
++    if (bb_gpu.description.has_value()) {
++      description_ = String::FromUtf8(std::string_view(*bb_gpu.description));
++    }
++  }
++  // BB-END
+   if (supportsPropertiesD3D) {
+     d3d_shader_model_ = d3dProperties.shaderModel;
+   }
