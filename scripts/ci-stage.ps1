@@ -5,9 +5,9 @@
 .DESCRIPTION
   Called by .github\workflows\build-stage.yml. Contract with the workflow:
     * if the source tree was restored from the previous stage's artifact it already exists at <Root>\src
-    * writes finished=true|false (and zip=<path> when finished) to $env:GITHUB_OUTPUT
+    * writes finished=true|false (and zip=<path> when finished) and state_saved=true (when it packed a state) to $env:GITHUB_OUTPUT
     * when not finished it leaves a 7z volume set in -StateDir (the workflow uploads it as bb-state-<N>)
-    * exit code 0 = stage ended normally (finished or not), non-zero = real failure
+    * exit code 0 = stage ended normally (finished or not), non-zero = real failure (a failed BUILD still packs its state first)
 
   Time budget: the job has -StageLimitMinutes (hosted runners: 355 of the 360 minute maximum). The build is stopped
   when (limit - ReserveMinutes) minutes have elapsed since $env:STAGE_T0 (set by the workflow at job start), leaving
@@ -67,7 +67,8 @@ if ($StageLimitMinutes -gt 0 -and $budget -lt 5) {
 }
 else {
     $env:BB_SRC = $src
-    & (Join-Path $scripts 'build.ps1') -Src $src -TimeBoxMinutes $budget -ProprietaryCodecs $ProprietaryCodecs
+    # -KeepGoing 0 (ninja -k 0): one run lists EVERY failing translation unit instead of stopping at the first one.
+    & (Join-Path $scripts 'build.ps1') -Src $src -TimeBoxMinutes $budget -ProprietaryCodecs $ProprietaryCodecs -KeepGoing 0
     $code = $LASTEXITCODE
 }
 
@@ -78,10 +79,11 @@ if ($code -eq 0) {
     exit 0
 }
 
-if ($code -ne 124) {
-    Write-Host ("Build failed with exit code {0}; not saving state." -f $code) -ForegroundColor Red
-    Set-Output 'finished' 'false'
-    exit 1
+# A failed build (exit code other than 0 / 124) keeps its objects: the state is packed anyway so that a fix of the patches
+# does not restart a many-hour build from zero. The stage still ends with a non-zero exit code after the state is packed.
+$buildFailed = ($code -ne 124)
+if ($buildFailed) {
+    Write-Host ("Build failed with exit code {0}; packing the state anyway (kept as bb-state-failed-N)." -f $code) -ForegroundColor Red
 }
 
 # ---- time box reached: pack state ---------------------------------------------------------------------
@@ -109,4 +111,6 @@ finally { Pop-Location }
 $sizeGB = [math]::Round(((Get-ChildItem -LiteralPath $StateDir -File | Measure-Object -Property Length -Sum).Sum) / 1GB, 2)
 Write-Host ("State size: {0} GB" -f $sizeGB)
 Set-Output 'finished' 'false'
+Set-Output 'state_saved' 'true'
+if ($buildFailed) { exit 1 }
 exit 0

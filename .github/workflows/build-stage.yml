@@ -144,6 +144,16 @@ jobs:
             -ProprietaryCodecs ([bool]::Parse('${{ inputs.proprietary_codecs }}')) `
             -StageLimitMinutes ${{ inputs.stage_limit_minutes }}
 
+      - name: Upload the state of a FAILED build (kept 7 days, for a fix run)
+        if: ${{ failure() && steps.run.outputs.state_saved == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: bb-state-failed-${{ inputs.stage }}
+          path: ${{ env.BB_STATE }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Upload state for the next stage
         if: ${{ steps.run.outputs.finished != 'true' }}
         uses: actions/upload-artifact@v7
