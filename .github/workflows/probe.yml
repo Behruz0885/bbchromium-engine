@@ -103,7 +103,7 @@ jobs:
     outputs:
       manifest: ${{ steps.make.outputs.manifest }}
     steps:
-      - name: Create incompressible 1000 MB volumes on D:
+      - name: "Create incompressible 1000 MB volumes on D"
         id: make
         shell: pwsh
         run: |
@@ -159,7 +159,7 @@ jobs:
     runs-on: ${{ inputs.artifact_runner || 'windows-2025-vs2026' }}
     timeout-minutes: 180
     steps:
-      - name: Download to D:
+      - name: "Download to D"
         uses: actions/download-artifact@v8
         with:
           name: probe-state
