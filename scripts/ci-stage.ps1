@@ -83,7 +83,7 @@ if ($code -eq 0) {
 # does not restart a many-hour build from zero. The stage still ends with a non-zero exit code after the state is packed.
 $buildFailed = ($code -ne 124)
 if ($buildFailed) {
-    Write-Host ("Build failed with exit code {0}; packing the state anyway (kept as bb-state-failed-N)." -f $code) -ForegroundColor Red
+    Write-Host ("Build failed with exit code {0}; packing the state anyway (kept as bb-failed-state-N)." -f $code) -ForegroundColor Red
 }
 
 # ---- time box reached: pack state ---------------------------------------------------------------------

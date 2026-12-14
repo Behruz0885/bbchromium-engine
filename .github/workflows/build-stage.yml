@@ -148,7 +148,7 @@ jobs:
         if: ${{ failure() && steps.run.outputs.state_saved == 'true' }}
         uses: actions/upload-artifact@v7
         with:
-          name: bb-state-failed-${{ inputs.stage }}
+          name: bb-failed-state-${{ inputs.stage }}
           path: ${{ env.BB_STATE }}
           retention-days: 7
           compression-level: 0

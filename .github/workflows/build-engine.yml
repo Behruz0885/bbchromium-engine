@@ -59,8 +59,8 @@ jobs:
       resume: false
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   stage-2:
     needs: stage-1
@@ -72,8 +72,8 @@ jobs:
       restore_artifact: bb-state-1
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   stage-3:
     needs: stage-2
@@ -85,8 +85,8 @@ jobs:
       restore_artifact: bb-state-2
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   stage-4:
     needs: stage-3
@@ -98,8 +98,8 @@ jobs:
       restore_artifact: bb-state-3
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   stage-5:
     needs: stage-4
@@ -111,8 +111,8 @@ jobs:
       restore_artifact: bb-state-4
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   stage-6:
     needs: stage-5
@@ -124,8 +124,8 @@ jobs:
       restore_artifact: bb-state-5
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   stage-7:
     needs: stage-6
@@ -137,8 +137,8 @@ jobs:
       restore_artifact: bb-state-6
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   stage-8:
     needs: stage-7
@@ -150,8 +150,8 @@ jobs:
       restore_artifact: bb-state-7
       chromium_tag: ${{ inputs.chromium_tag }}
       runner: ${{ inputs.runner }}
-      stage_limit_minutes: ${{ inputs.stage_limit_minutes }}
-      proprietary_codecs: ${{ inputs.proprietary_codecs }}
+      stage_limit_minutes: ${{ fromJSON(format('{0}', inputs.stage_limit_minutes)) }}
+      proprietary_codecs: ${{ format('{0}', inputs.proprietary_codecs) == 'true' }}
 
   finish:
     name: finish (verify + clean up)
