@@ -24,12 +24,12 @@ on:
         description: Runner label for the artifact hand-off test
         type: string
         required: true
-        default: windows-2022
+        default: windows-2025-vs2026
       artifact_gb:
-        description: Size of the test artifact in GB (the build state is tens of GB; start small)
+        description: Size of the test artifact in GB, written as 1000 MB volumes like the build state (7z -v1000m)
         type: number
         required: true
-        default: 3
+        default: 10
 
 permissions:
   contents: read
@@ -97,72 +97,90 @@ jobs:
           }
 
   artifact-up:
-    name: artifact upload (${{ inputs.artifact_runner || 'windows-2022' }})
-    runs-on: ${{ inputs.artifact_runner || 'windows-2022' }}
-    timeout-minutes: 120
+    name: artifact upload
+    runs-on: ${{ inputs.artifact_runner || 'windows-2025-vs2026' }}
+    timeout-minutes: 180
     outputs:
-      sha256: ${{ steps.make.outputs.sha256 }}
-      gb: ${{ steps.make.outputs.gb }}
+      manifest: ${{ steps.make.outputs.manifest }}
     steps:
-      - name: Create an incompressible test file
+      - name: Create incompressible 1000 MB volumes on D:
         id: make
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $gb = [double]('${{ inputs.artifact_gb || 3 }}')
-          $dir = Join-Path $env:RUNNER_TEMP 'probe'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $path = Join-Path $dir 'state.bin'
-          $sw = [Diagnostics.Stopwatch]::StartNew()
-          $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-          $buf = New-Object byte[] (16MB)
-          $fs = [IO.File]::Create($path)
-          $total = [int64]($gb * 1GB)
-          $written = [int64]0
-          while ($written -lt $total) {
-            $rng.GetBytes($buf)
-            $n = [int][math]::Min($buf.Length, $total - $written)
-            $fs.Write($buf, 0, $n)
-            $written += $n
+          try {
+            $gb = [int]('${{ inputs.artifact_gb || 10 }}')
+            $dir = 'D:\probe-state'
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+            $buf = New-Object byte[] (16MB)
+            $volBytes = [int64]1000MB
+            $count = [int][math]::Ceiling($gb * 1024 / 1000)
+            $manifest = @()
+            for ($v = 1; $v -le $count; $v++) {
+              $path = Join-Path $dir ('bb-state.7z.{0:D3}' -f $v)
+              $fs = [IO.File]::Create($path)
+              $written = [int64]0
+              while ($written -lt $volBytes) {
+                $rng.GetBytes($buf)
+                $left = $volBytes - $written
+                $n = $buf.Length
+                if ($left -lt $n) { $n = [int]$left }
+                $fs.Write($buf, 0, $n)
+                $written += $n
+              }
+              $fs.Dispose()
+              $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
+              $manifest += ('{0}:{1}' -f (Split-Path -Leaf $path), $h)
+            }
+            "manifest=$($manifest -join ';')" | Out-File -Append -Encoding ascii $env:GITHUB_OUTPUT
+            Write-Host "::notice title=artifact make::$count volumes (about $([math]::Round($count * 1000MB / 1GB, 1)) GB) created and hashed in $([int]$sw.Elapsed.TotalSeconds) s"
+          } catch {
+            Write-Host "::error title=artifact make failed::$($_.Exception.Message)"
+            throw
           }
-          $fs.Dispose()
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash
-          "sha256=$hash" | Out-File -Append -Encoding ascii $env:GITHUB_OUTPUT
-          "gb=$gb" | Out-File -Append -Encoding ascii $env:GITHUB_OUTPUT
-          Write-Host "::notice title=artifact make::$gb GB created+hashed in $([int]$sw.Elapsed.TotalSeconds) s, sha256=$hash"
-          "path=$path" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
       - name: Upload (compression off, 1 day)
         id: up
         uses: actions/upload-artifact@v7
         with:
           name: probe-state
-          path: ${{ runner.temp }}/probe/state.bin
+          path: D:\probe-state
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
       - name: Report upload
         shell: pwsh
-        run: Write-Host "::notice title=artifact upload::done, id=${{ steps.up.outputs.artifact-id }}, digest=${{ steps.up.outputs.artifact-digest }}"
+        run: Write-Host "::notice title=artifact upload::done, id=${{ steps.up.outputs.artifact-id }}, size bytes=${{ steps.up.outputs.artifact-digest }}"
 
   artifact-down:
-    name: artifact download + verify
+    name: artifact download and verify
     needs: artifact-up
-    runs-on: ${{ inputs.artifact_runner || 'windows-2022' }}
-    timeout-minutes: 120
+    runs-on: ${{ inputs.artifact_runner || 'windows-2025-vs2026' }}
+    timeout-minutes: 180
     steps:
-      - name: Download
-        id: dl
+      - name: Download to D:
         uses: actions/download-artifact@v8
         with:
           name: probe-state
-          path: ${{ runner.temp }}/restored
-      - name: Verify
+          path: D:\restored
+      - name: Verify every volume
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $p = Join-Path $env:RUNNER_TEMP 'restored\state.bin'
-          $size = (Get-Item -LiteralPath $p).Length
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash
-          $want = '${{ needs.artifact-up.outputs.sha256 }}'
-          if ($hash -ne $want) { Write-Host "::error title=artifact verify::hash mismatch got $hash want $want"; exit 1 }
-          Write-Host "::notice title=artifact verify::OK $([math]::Round($size / 1GB, 2)) GB round-tripped, sha256 matches"
+          try {
+            $want = '${{ needs.artifact-up.outputs.manifest }}' -split ';'
+            $bad = 0
+            foreach ($m in $want) {
+              $name, $hash = $m -split ':'
+              $p = Join-Path 'D:\restored' $name
+              if (-not (Test-Path -LiteralPath $p)) { Write-Host "::error title=artifact verify::missing $name"; $bad++; continue }
+              $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash
+              if ($got -ne $hash) { Write-Host "::error title=artifact verify::hash mismatch $name"; $bad++ }
+            }
+            if ($bad -gt 0) { throw "$bad of $($want.Count) volumes failed" }
+            Write-Host "::notice title=artifact verify::OK, all $($want.Count) volumes round-tripped with matching SHA256"
+          } catch {
+            Write-Host "::error title=artifact verify failed::$($_.Exception.Message)"
+            throw
+          }
