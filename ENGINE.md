@@ -18,7 +18,9 @@ This file is BINDING for everyone who writes patches. Facts about the research t
 * NOT a goal and not to be built: anything that fakes engagement, solves/bypasses CAPTCHAs, defeats account
   verification, or exists to evade a ban. No automation hooks. No `navigator.webdriver` games (it stays false
   because the manager never launches with automation flags).
-* The engine must stay a normal, auto-update-free Chromium: no phone-home, no extra network endpoints.
+* The engine must stay a normal, auto-update-free Chromium: no phone-home, no extra network endpoints. NOTE (docs/patch-review.md SR.11): measured, the stock
+  behaviour of the build DOES contact Google in the background; the manager therefore always launches the engine with a fixed set of egress switches
+  (`bb-launch/src/args.rs`). Starting `chrome.exe` by hand with only `--bb-profile` is not silent.
 
 ## 1. The switch
 

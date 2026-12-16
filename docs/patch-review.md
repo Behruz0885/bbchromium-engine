@@ -351,3 +351,38 @@ YouTube playback (reasoned only: no hook sits on a decode, MediaSource or audibl
 * Left open on purpose (each needs a first real build to judge): read-back noise bypasses (SR.3 item 1), WebGPU limits/subgroup sizes, HDR/touch hosts
   (`max_touch_points` is always claimed as 0; `color_depth` 24 only together with a `screen`, and the default does not claim a screen), the brand list ("Google Chrome" is claimed
   although no Widevine CDM is shipped), `enable_widevine=true` versus "no phone-home" (the manager does NOT pass --disable-component-update yet: decide after the first real run whether the engine should fetch the Widevine CDM or stay silent).
+
+### SR.10 First real build and acceptance run (2026-12-14 / 2026-12-15)
+
+* GitHub Actions run 49229147675 (3 stages, 14 h 53 m): 13 patches applied cleanly on 159.0.8154.59, `gn gen` OK, 58976 ninja steps with 0 failures, no warning from a `bb_*` file.
+  Artifact SHA256 (zip) `701d2f7dfdc24090ef922ee050b128e68778db335fe90fc2f5a07645c832d454`.
+* `bb-supervisor --test engine_acceptance` against that build: user agent, UA-CH (JS and headers), languages / Accept-Language, timezone (Europe/Berlin on a host in a different time zone), WebGL, WebGPU,
+  canvas stability, fonts allow-list, screen, media and battery match the generated identity in window, iframe and dedicated worker. The one failure of the first run was a wrong
+  expectation of the test (media counts are LIMITS, now compared with `check_at_most`), not an engine defect.
+* New test `engine_noise_is_stable_for_one_profile_and_differs_between_profiles` (8 profiles, one restarted): canvas noise is stable across restarts and distinct for 8 of 8 profiles.
+  **Audio noise is stable across restarts but has only 3 distinct outputs for 8 profiles.** Cause: `bb_audio_noise.cc` multiplies samples by ONE gain within +-1e-7 (ENGINE.md rule 5);
+  a float32 sample can only move by whole ULPs (~6e-8 .. 1.2e-7 relative), so the gain collapses to "+1 ULP", "-1 ULP" or "unchanged" per sample. Two accounts therefore often share an
+  audio hash. Proposed fix for the next engine revision (needs a full rebuild, so batch it with other fixes): keep the +-1 ULP bound but choose the step per VALUE
+  (hash of seed and the float's bits), which stays independent of buffer position and API path. Owner decision; not applied.
+* Still unverified: real YouTube / Google sign-in behaviour, HDR / touch hosts, WebGPU limits, long-run stability, behaviour after the next Chromium rebase.
+
+### SR.11 Distribution pass: egress audit, codecs, package contents (2026-12-16)
+
+* **ENGINE.md section 0 ("no phone-home") was NOT true as launched.** Measured on the real 159.0.8154.59 build with one idle profile on a local page
+  (`bb-supervisor/tests/engine_egress.rs`): within seconds of the network service starting, the engine talked to 8 Google endpoints (component updater `update.googleapis.com` +
+  `edgedl.me.gvt1.com`, extension updater and Web Store metadata for extensions that other programs had registered in `HKCU/HKLM\Software\Google\Chrome\Extensions`, network time
+  `clients2.google.com/time`, `accounts.google.com/ListAccounts`, AI-mode eligibility `www.google.com/async/folae`, search preconnects), and at +300 s Safe Browsing.
+  The manager (`bb-launch/src/args.rs`) now adds, only together with `--bb-profile`: `--disable-background-networking --disable-component-update --disable-default-apps
+  --disable-features=AimEnabled,NetworkTimeServiceQuerying,PreconnectToSearch --enable-features=SkipListAccountsWithoutGaiaCookies`. Each element was ablated (60 s runs): removing any one brings its
+  traffic back. After: 0 external TCP, 0 UDP, 0 URL requests in 150 s, 330 s and 420 s idle runs; `engine_acceptance` 4/4; no 56 px infobar (`innerHeight` unchanged).
+  Cost: no component updates at all (CRLSet, CT log list, Safe Browsing/hyphenation data age with the build), no Widevine fetch (none is shipped), no AI-mode omnibox entry.
+  Open: behaviour after a real Google sign-in and on real sites (Safe Browsing lookups, spellcheck dictionary download) was not measured. SR.9's open question about
+  `enable_widevine=true` versus `--disable-component-update` is answered: the manager passes it.
+* **Codecs:** this build has `proprietary_codecs=false` (workflow input default): VP8/VP9/AV1/Opus/Vorbis/FLAC/MP3 play, H.264/AAC/HEVC give `MediaError 4`. Anonymous YouTube
+  (Big Buck Bunny, VP9/AV1 + Opus) played 15+ s with no consent/ad/bot wall. FFmpeg is still statically linked into `chrome.dll` (LGPL 2.1+): see `ENGINE-SOURCE.txt` of the package.
+* **Package pruning** (copy of the build, acceptance 4/4 after each group): dropped VkICD_mock_icd.dll, VkLayer_khronos_validation.dll, 228 `locales/*.pak.info`, eventlog_provider.dll,
+  dbgcore/dbghelp/msdia140/symsrv.dll and the five VC++ runtime DLLs (nothing imports them; the Microsoft redistribution rights are unclear): 495 -> 255 files, 565.5 -> 466.6 MiB.
+  Not tested: removal of `159.0.8154.59.manifest` (kept), PWA install, notifications, crash-dump symbolisation.
+* **Credits:** `chrome://credits` is the 401-byte placeholder (`generate_about_credits` follows `is_official_build`, which is false). The attribution texts of the libraries built into
+  `chrome.dll` are therefore not in the package. Fix on the next build: set `generate_about_credits = true` in `args.gn`, or run `tools/licenses/licenses.py credits` in the sync job.
+* Not measured: GPU-less machines, Windows 10 older than 22H2, "N" editions (Media Foundation DLLs are delay-loaded), signed binaries (everything is unsigned).
