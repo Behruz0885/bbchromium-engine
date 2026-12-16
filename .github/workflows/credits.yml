@@ -1,0 +1,116 @@
+# Generates the Chromium third-party credits page (what chrome://credits shows in an official build) for the tag the engine is
+# built from, WITHOUT building anything: it syncs the source tree (no hooks, no build) and runs Chromium's own generator,
+#   python tools/licenses/licenses.py credits --target-os=win <output.html>
+# exactly as components/resources/BUILD.gn does when generate_about_credits is true (args taken from that file at tag 159.0.8154.59:
+# "credits", "--target-os=$target_os", "--depfile", <depfile>, <output>). The script is a plain walk over the checked-out tree
+# (README.chromium / LICENSE files of every third_party directory); it does not need gn, clang or Visual Studio.
+#
+# Why: the engine is built with is_official_build=false, so generate_about_credits defaults to false and chrome://credits is a 401-byte
+# placeholder. The attribution texts of the libraries inside chrome.dll are therefore not shipped with the engine; this job produces them
+# as a separate file that the distribution package includes as CHROMIUM-THIRD-PARTY-CREDITS.html.
+#
+# Needs: no secrets, contents: read. Output: artifact "chromium-credits" (about_credits.html + scan/list logs + summary), 14 days.
+name: chromium-credits
+
+on:
+  workflow_dispatch:
+    inputs:
+      chromium_tag:
+        description: Chromium release tag (the one the engine was built from)
+        type: string
+        required: true
+        default: 159.0.8154.59
+      runner:
+        description: runs-on label (same default as build-engine)
+        type: string
+        required: true
+        default: windows-2025-vs2026
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chromium-credits-${{ inputs.chromium_tag }}
+  cancel-in-progress: false
+
+jobs:
+  credits:
+    name: credits ${{ inputs.chromium_tag }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out the engine repo (scripts)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Preflight (NTFS drive with enough space, long paths)
+        run: |
+          $min = 60
+          $root = $null
+          foreach ($d in @('C', 'D', 'E')) {
+            $p = Get-PSDrive -Name $d -ErrorAction SilentlyContinue
+            if ($p) {
+              $free = [math]::Round($p.Free / 1GB, 1)
+              $fs = ''
+              try { $fs = (New-Object System.IO.DriveInfo ($d + ':')).DriveFormat } catch { }
+              Write-Host "${d}: free $free GB, file system '$fs'"
+              if (-not $root -and $free -ge $min -and $fs -eq 'NTFS') { $root = $d }
+            }
+          }
+          if (-not $root) { throw "No NTFS drive with >= $min GB free." }
+          "BB_ROOT=${root}:\cr" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          git config --system core.longpaths true
+          try { Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 } catch { Write-Host "LongPathsEnabled not set: $_" }
+          try { Add-MpPreference -ExclusionPath "${root}:\cr" } catch { Write-Host "Defender exclusion not set: $_" }
+
+      - name: Sync the source tree (no hooks, no history)
+        run: ./scripts/sync.ps1 -Root $env:BB_ROOT -Tag '${{ inputs.chromium_tag }}' -MinFreeGB 50 -SkipHooks
+
+      - name: Generate the credits page
+        id: gen
+        run: |
+          $src = Join-Path $env:BB_ROOT 'src'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'credits-out'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          $py = (Get-Command python -ErrorAction Stop).Source
+          & $py --version
+          Push-Location $src
+          try {
+            # the real generator, the same arguments as the GN action about_credits
+            & $py tools/licenses/licenses.py credits --target-os=win --depfile (Join-Path $out 'about_credits.d') (Join-Path $out 'about_credits.html')
+            if ($LASTEXITCODE -ne 0) { throw "licenses.py credits failed: $LASTEXITCODE" }
+            # diagnostics (do not fail the job): which directories have missing/bad metadata, and the list of entries
+            & $py tools/licenses/licenses.py scan --target-os=win *> (Join-Path $out 'scan.log')
+            "scan exit code: $LASTEXITCODE" | Out-File -FilePath (Join-Path $out 'scan.log') -Append -Encoding utf8
+            & $py tools/licenses/licenses.py list --target-os=win *> (Join-Path $out 'list.txt')
+            $global:LASTEXITCODE = 0
+          }
+          finally { Pop-Location }
+          $f = Get-Item -LiteralPath (Join-Path $out 'about_credits.html')
+          $html = [System.IO.File]::ReadAllText($f.FullName)
+          $placeholder = $html.Contains('This is sample credits page')
+          $markers = @('https://crates.io/crates/anyhow', 'https://github.com/google/brotli') | ForEach-Object { '{0}={1}' -f $_, $html.Contains($_) }
+          $entries = ([regex]::Matches($html, '<div class="product">')).Count
+          $summary = @(
+            "chromium_tag=${{ inputs.chromium_tag }}",
+            "about_credits.html bytes=$($f.Length)",
+            "sha256=$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash)",
+            "placeholder=$placeholder",
+            "entries(<div class=product>)=$entries",
+            "markers: $($markers -join '; ')"
+          )
+          $summary | Out-File -FilePath (Join-Path $out 'summary.txt') -Encoding utf8
+          $summary | ForEach-Object { Write-Host $_ }
+          if ($placeholder -or $f.Length -lt 200000) { throw 'credits page looks like a placeholder or is too small' }
+
+      - name: Upload the credits
+        uses: actions/upload-artifact@v7
+        with:
+          name: chromium-credits
+          path: credits-out/
+          retention-days: 14
+          if-no-files-found: error
